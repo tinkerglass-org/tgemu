@@ -141,7 +141,7 @@ def calibrate(machine_shell):
     return BENCH_SECONDS / took if took > 0 else None
 
 
-def measure(machine, seconds=8.0, interval=0.5, open_mods=(), shell=None):
+def measure(machine, seconds=8.0, interval=0.5, open_mods=(), shell=None, keys=True):
     """Samples one running device for `seconds`. Returns a dict that `table` prints and JSON keeps."""
     anchor = machine.config.get("net")
     if not anchor:
@@ -199,7 +199,7 @@ def measure(machine, seconds=8.0, interval=0.5, open_mods=(), shell=None):
             "threads": threads,
             "fds": fds,
         }
-    key_ms = _key_latency(machine)
+    key_ms = _key_latency(machine) if keys else None
     result = {
         "seconds": round(took, 3),
         "parts": summary,

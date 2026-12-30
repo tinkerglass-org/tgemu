@@ -113,6 +113,7 @@ void *EwCreateBitmap(int format, XPoint size, XPoint delay, int frames);
 void *EwLoadResource(const void *what, const void *is);
 void *EwGetAutoObject(void *reference, const void *is);
 const void *EwNewStringAnsi(const char *text);
+const void *EwShareString(const void *text);
 void ew_keep(view *v); /* one that is in no group and stays */
 void *ew_pack(const void *data, size_t n, size_t *packed);
 void EwGuiRun(void (*turn)(void));

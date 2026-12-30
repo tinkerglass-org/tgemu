@@ -188,9 +188,13 @@ def command(words):
         from goggles import validate
 
         return validate.command(rest)
+    if verb == "analog":
+        from goggles import analog
+
+        return analog.command(rest)
     sys.exit(
         f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key ..., snap FILE, sound [FILE], "
-        "check [NAME], perf, validate FOLDER"
+        "check [NAME], perf, validate FOLDER, analog FILE.iqp"
     )
 
 

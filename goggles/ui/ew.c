@@ -99,6 +99,7 @@ EXPORT const void *EwNewStringAnsi(const char *text) {
     known[n].text = strdup(text);
     return known[n++].wide = w;
 }
+EXPORT const void *EwShareString(const void *text) { return text; }
 
 /* ---- groups ---- */
 static XRect cut(XRect a, XRect b) {

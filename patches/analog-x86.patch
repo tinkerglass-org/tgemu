@@ -1,0 +1,95 @@
+diff --git a/view/service.c b/view/service.c
+index 40c1799..0bf1558 100644
+--- a/view/service.c
++++ b/view/service.c
+@@ -69,6 +69,9 @@ typedef enum { W_NOTHING, W_DIGITAL, W_VIEW, W_SCAN, W_AUDIENCE, W_AUDIENCE_STOP
+ typedef struct { what_t what; int mhz, common, live; uint64_t req_id; char name[8]; } want_t;
+ 
+ static struct { char dir[300], cmd[300], status[300], scan[300], conf[300], radio[300], flying[300], lock[300], list[300], want[300], ddr[300]; } F;
++/* x86 emulator: TGEMU_ANALOG_CAPTURE replays an .iqp recording instead of driving the radio's ARM firmware. */
++static const char *g_capture;
++static char g_capture_path[400];
+ 
+ static int64_t mono_ms(void) {
+     struct timespec t;
+@@ -217,6 +220,7 @@ static pid_t spawn(const char *self, const want_t *w) {
+     snprintf(mhz, sizeof mhz, "%d", w->mhz);
+     snprintf(req, sizeof req, "%llx", (unsigned long long)w->req_id);
+     const char *view[] = { self, "-f", mhz, "-s", F.status, "-n", w->name, NULL };
++    const char *capview[] = { self, "-r", g_capture, "-s", F.status, "-n", w->name, NULL };
+     const char *root = getenv("TG_RUN_ROOT");
+     char run[300];
+     snprintf(run, sizeof run, "%s/analog", root && *root ? root : TG_PATH_RUN);
+@@ -228,7 +232,7 @@ static pid_t spawn(const char *self, const want_t *w) {
+         prctl(PR_SET_PDEATHSIG, SIGTERM);       /* a killed service takes the picture with it */
+         if (getppid() != us) _exit(127);        /* it was killed before that */
+         logstamp_child();
+-        execv(self, (char *const *)(w->what == W_VIEW ? view : w->what == W_AUDIENCE ? aud : scan));
++        execv(self, (char *const *)(w->what == W_VIEW ? (g_capture ? capview : view) : w->what == W_AUDIENCE ? aud : scan));
+         _exit(127);
+     }
+     return p;
+@@ -480,6 +484,11 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
+         { F.want, TG_POWER_REQUEST_FILE }, { F.ddr, TG_POWER_DDR_SAVED } };
+     snprintf(F.dir, sizeof F.dir, "%s", dir);
+     g_self = self;
++    g_capture = getenv("TGEMU_ANALOG_CAPTURE");
++    if (!g_capture || !*g_capture) {
++        snprintf(g_capture_path, sizeof g_capture_path, "%s/capture.iqp", dir);
++        g_capture = access(g_capture_path, R_OK) == 0 ? g_capture_path : NULL;
++    }
+     for (unsigned i = 0; i < sizeof names / sizeof *names; i++) snprintf(names[i].p, sizeof F.cmd, "%s/%s", dir, names[i].n);
+ 
+     const int lock = open(F.lock, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+@@ -490,10 +499,13 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
+         return 0;
+     }
+     logstamp_start(lock);               /* only the admitted service may reset the logs */
+-    ddr_init(SERVICE_DDR, F.ddr, "/proc/sys/kernel/random/boot_id", TG_POWER_DDR_HZ);
+-    ddr_recover();
++    if (!g_capture) {
++        ddr_init(SERVICE_DDR, F.ddr, "/proc/sys/kernel/random/boot_id", TG_POWER_DDR_HZ);
++        ddr_recover();
++    }
+     taken = same_boot();                /* by a service that was killed: its child may still be there */
+     if (!taken) unlink(F.radio);
++    if (g_capture) taken = 1;
+     spent = taken;                      /* how a killed service's child streamed is not known */
+ 
+     module_t module = { .clock = CLOCK_MS(), .on = mono_ms(), .seen = taken, .time = MAYBE };
+@@ -502,9 +514,9 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
+         log_cap(STDERR_FILENO, TG_LIMIT_LOG_BYTES);
+         if (take(&want, &seen)) { fails = 0; say("asked for %s", want.what == W_VIEW ? want.name : want.what == W_SCAN ? (want.live ? "live spectrum" : "a search") : want.what == W_AUDIENCE ? "the audience" : "digital"); now.what = W_NOTHING; }
+         if (want.what == W_DIGITAL || want.what == W_NOTHING) break;
+-        module_step(&module, taken && !unfit, signal_now(child && now.what == W_VIEW, since));
++        if (!g_capture) module_step(&module, taken && !unfit, signal_now(child && now.what == W_VIEW, since));
+ 
+-        const int parking = park_step(&pk, taken && !unfit, &want, &child, picture);
++        const int parking = g_capture ? 0 : park_step(&pk, taken && !unfit, &want, &child, picture);
+         if (parking & PARK_MOVED) {
+             now.what = W_NOTHING;
+             paused = 0;                 /* a list still open on release pauses anew */
+@@ -527,17 +539,19 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
+             state("starting");
+             const int stock = !taken;
+             /* the last gate, whoever asked; after a failed load too, which may have left DJI's service running */
+-            if ((stock || unfit) && access(F.flying, F_OK) == 0) {
++            if (!g_capture && (stock || unfit) && access(F.flying, F_OK) == 0) {
+                 say("an O4 aircraft is armed: the radio stays with it");
+                 forget_mode();
+                 break;
+             }
+-            if (ours() < 0) { say("%s: %s", F.radio, strerror(errno)); rc = 1; break; }
+-            taken = 1;
++            if (!g_capture) {
++                if (ours() < 0) { say("%s: %s", F.radio, strerror(errno)); rc = 1; break; }
++                taken = 1;
++            }
+             analog_settings_t set;
+             settings_read(SERVICE_SETTINGS, &set);
+             const int wide = (want.what == W_VIEW || want.what == W_AUDIENCE) && set.wide;   /* a search is always 10 MHz (radio.h); the audience streams the picture's bandwidth */
+-            if (stock || unfit || fails >= 2 || !radio_hooked() || (spent && !wide) || deaf) {
++            if (!g_capture && (stock || unfit || fails >= 2 || !radio_hooked() || (spent && !wide) || deaf)) {
+                 say(spent && !wide ? "loading the radio again for 10 MHz" : "loading the radio");
+                 if ((unfit = radio_load(hook, stop) < 0)) {
+                     if (*stop) break;

@@ -20,8 +20,8 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 |---|---|
 | Runs | TinkerGlass (launcher, console, hub) and its mods, compiled for a PC from the same sources |
 | Imitated | DJI's UI, start-up, screen, buttons, head sensor, flash |
-| Changed | the few lines in `patches/goggles-x86.patch` |
-| Not there | the Analog mod's picture (try `./tgemu run analog`), DJI's video link |
+| Changed | the few lines in `patches/goggles-x86.patch` and `patches/analog-x86.patch` |
+| Not there | DJI's video link; the Analog mod's receive path from a real radio (a recording plays there: `./tgemu goggles analog FILE.iqp`) |
 
 ## Performance
 
@@ -30,6 +30,7 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 ./tgemu goggles perf --open network --seconds 15
 ./tgemu goggles perf --save base.json --budget budget.json   # exit code 1 over budget
 ./tgemu goggles validate FOLDER --budget budget.json         # build, install, settings, page, perf, stop/start
+./tgemu goggles analog FILE.iqp --seconds 4 --snap out.jpg    # Analog mod menu, channel list and viewer on a recording
 ```
 
 `perf` samples the processes of one emulated pair of goggles from outside and groups them by the mod or platform part. It

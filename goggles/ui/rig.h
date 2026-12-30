@@ -21,6 +21,7 @@
 /* One plane of the display controller, as its owner last had it latched. Even seq: whole. */
 typedef struct {
     uint32_t seq, on, nv12, w, h, stride, chroma, order, global, alpha;
+    int32_t x, y;    /* where the plane's top left corner is on the panel */
     uint64_t shown;  /* frames */
     char buffer[72]; /* the file with its pixels */
 } rig_plane;
@@ -38,5 +39,5 @@ typedef struct {
 } rig_frame;
 _Static_assert(sizeof(rig_frame) == 64, "the pixels start there");
 
-_Static_assert(sizeof(rig_plane) == 120, "goggles/seen.py reads it");
+_Static_assert(sizeof(rig_plane) == 128, "goggles/seen.py reads it");
 #endif

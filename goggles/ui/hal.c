@@ -40,6 +40,9 @@ static struct {
     void *user;
 } P[RIG_PLANES] = { [0 ... RIG_PLANES - 1] = { .lock = -1 } };
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t vsync_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t vsync_cv = PTHREAD_COND_INITIALIZER;
+static uint64_t vsync_ticks;
 static rig_panel *panel;
 
 static rig_panel *panel_map(void) {
@@ -101,6 +104,10 @@ static void *vsync(void *arg) {
             pthread_mutex_unlock(&mu);
             if (next && back && back != next && cb) cb(NULL, (int8_t)i, back, user);
         }
+        pthread_mutex_lock(&vsync_mu);
+        vsync_ticks++;
+        pthread_cond_broadcast(&vsync_cv);
+        pthread_mutex_unlock(&vsync_mu);
     }
     return NULL;
 }
@@ -117,6 +124,10 @@ EXPORT int duss_hal_device_open(const char *name, void *cfg, void **h) {
 EXPORT int duss_hal_device_start(void *h, void *cfg) {
     (void)h;
     (void)cfg;
+    return 0;
+}
+EXPORT int duss_hal_device_close(void *h) {
+    (void)h;
     return 0;
 }
 EXPORT int duss_hal_attach_ion_mem(void) { return 0; }
@@ -204,6 +215,7 @@ EXPORT int duss_hal_display_register_frame_cycle_callback(void *disp, int8_t i, 
 static void set_blending(rig_plane *p, const void *with) {
     const blending *b = with;
     p->on = b->enable, p->global = b->global, p->alpha = b->alpha, p->order = b->order;
+    p->x = b->x, p->y = b->y;
 }
 
 EXPORT int duss_hal_display_plane_blending_set(void *disp, int8_t i, void *cfg) {
@@ -214,6 +226,61 @@ EXPORT int duss_hal_display_plane_blending_set(void *disp, int8_t i, void *cfg) 
     change(&panel->plane[i], set_blending, cfg);
     tell();
     pthread_mutex_unlock(&mu);
+    return 0;
+}
+
+EXPORT int duss_hal_display_close(void *dev, void **disp) {
+    (void)dev;
+    if (disp) *disp = NULL;
+    return 0;
+}
+EXPORT int duss_hal_mem_sync(void *mem, uint32_t flags) {
+    (void)mem;
+    (void)flags;
+    return 0;
+}
+/* The panel's timing, as the Analog mod's screen.c expects TG_PANEL_WORDS (contract.json "panel"). */
+static const uint32_t PANEL_WORDS[13] = { 237600, 1920, 2040, 2084, 3465, 0, 1080, 1128, 1130, 1144, 0, 0, 0 };
+EXPORT int duss_hal_display_timing_detail_get(void *disp, void *words) {
+    (void)disp;
+    memcpy(words, PANEL_WORDS, sizeof PANEL_WORDS);
+    return 0;
+}
+EXPORT int duss_hal_display_timing_detail_set(void *disp, void *words) {
+    (void)disp;
+    (void)words;
+    return 0;
+}
+EXPORT int duss_hal_display_timing_get(void *disp, void *out) {
+    (void)disp;
+    *(uint32_t *)out = 0;
+    return 0;
+}
+EXPORT int duss_hal_display_timing_set(void *disp, void *words) {
+    (void)disp;
+    (void)words;
+    return 0;
+}
+EXPORT int duss_hal_display_output_ctrl(void *disp, uint8_t on) {
+    (void)disp;
+    (void)on;
+    return 0;
+}
+EXPORT int duss_hal_display_wait_sync_signal(void *disp) {
+    (void)disp;
+    struct timespec end;
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    end.tv_nsec += 20000000;
+    if (end.tv_nsec >= 1000000000) {
+        end.tv_sec++;
+        end.tv_nsec -= 1000000000;
+    }
+    pthread_mutex_lock(&vsync_mu);
+    const uint64_t from = vsync_ticks;
+    while (vsync_ticks == from) {
+        if (pthread_cond_timedwait(&vsync_cv, &vsync_mu, &end) == ETIMEDOUT) break;
+    }
+    pthread_mutex_unlock(&vsync_mu);
     return 0;
 }
 

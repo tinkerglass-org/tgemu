@@ -9,7 +9,7 @@ for a; do
       pc=1
       args+=(--target=x86_64-linux-gnu -D_GNU_SOURCE -D__ANDROID__ -D__ANDROID_API__=28 -isystem "$here/include")
       ;;
-    -mcpu=cortex-a55 | -march=armv8*) ;;
+    -mcpu=cortex-a55 | -march=armv8* | -mtune=cortex-a55) ;;
     -c | -E | --version)
       link=
       args+=("$a")

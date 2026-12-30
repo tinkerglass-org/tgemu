@@ -52,6 +52,6 @@ A run is a folder in `work/runs/`: `log.jsonl` (every frame and event), `run.jso
 
 ## Done means
 
-- `uv run prek run --all-files` and `./tgemu test` pass; say which tests were skipped.
+- `uv run prek run --all-files` and `./tgemu test` pass on your PC; say which tests were skipped. CI runs only what builds in seconds: no flight, no goggles.
 - A new part is in `index.toml`; what a device runs or imitates is in `devices.toml`, and `./tgemu diagram` is run. A new behaviour has a test.
 - Commit subjects: `area: what it does`, imperative, at most 72 characters.

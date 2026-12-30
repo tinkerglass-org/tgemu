@@ -180,7 +180,13 @@ def command(words):
     if verb == "key":
         last().press(*rest)
         return 0
-    sys.exit(f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key ..., snap FILE, sound [FILE], check [NAME]")
+    if verb == "perf":
+        from goggles import perf
+
+        return perf.command(rest)
+    sys.exit(
+        f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key ..., snap FILE, sound [FILE], check [NAME], perf"
+    )
 
 
 def state(life):

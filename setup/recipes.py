@@ -126,6 +126,12 @@ def dji():
     build.build()
 
 
+def vm():
+    from vm import build
+
+    build.build()
+
+
 def replay():
     run("make", "-j", JOBS, "obj/blackbox_decode", cwd=fetch.copy(source("blackbox"), BUILD / "blackbox-tools"))
 
@@ -296,6 +302,16 @@ OPTIONAL = {
         asked=True,
         needed=system.FOR_DJI,
         optional=("homehud", "txscreen"),
+    ),
+    "vm": Part(
+        vm,
+        "what goes around the whole firmware of your goggles in a virtual machine (docs/vm.md); fetches Android's compiler, 0.7 GB",
+        (),
+        ("sources.toml", "dji/build.py", "dji/shim/*", "dji/wrapper.c", "vm/build.py", "vm/guest/*"),
+        "vm/kernel.gz",
+        ("camera",),
+        asked=True,
+        needed=system.FOR_VM,
     ),
     "board": BOARD,
 }

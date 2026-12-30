@@ -21,6 +21,7 @@ For coding agents. For people: [README.md](README.md).
 | `scenarios/` | which parts, which settings |
 | `goggles/` | the goggles: flash, start-up, DJI's UI as a stand-in (`ui/`), faults (`cases.py`, `cuts.py`) |
 | `dji/` | DJI's own UI, from the user's copy of the firmware: only what goes around it (`shim/`), and the sandbox |
+| `vm/` | the whole firmware in a virtual machine; `guest/` is what runs in it besides DJI's programs |
 | `camera/`, `analog/`, `apps/` | the drone's picture; the Analog mod's signal; single mods as plain programs |
 | `replay/` | flights from blackbox logs |
 | `web/` | the pages, no build step |
@@ -48,6 +49,8 @@ A run is a folder in `work/runs/`: `log.jsonl` (every frame and event), `run.jso
 | Another commit of TinkerGlass or EdgeTX | `patches/goggles-x86.patch` or `patches/edgetx.patch` has to fit it |
 | `goggles/holder.py`, `goggles/air.py` | run on the system's Python, inside the sandbox: standard library only |
 | `dji/` changed | `./tgemu dji --check` needs the firmware ([docs/dji.md](docs/dji.md)); without it `./tgemu test` skips it: say so |
+| `vm/`, `dji/shim/` or `dji/wrapper.c` changed | the same with `./tgemu vm --check` ([docs/vm.md](docs/vm.md)), 2 to 6 minutes |
+| A service does not start in the VM | `console.log` in the run's folder: init says why. It refuses files that others may write, and programs without their SELinux label |
 | Radio rates look low | they are a model's: compare with `./tgemu measure`, not with a real link |
 
 ## Done means

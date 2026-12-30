@@ -44,6 +44,7 @@ FOR_BROWSER = {
     "a font": ("fonts-dejavu-core", "dejavu-sans-fonts"),  # without any, it ends at the first page with much text
 }
 FOR_DJI = {"bwrap": ("bubblewrap", "bubblewrap"), "ARM programs": ("qemu-user-static", "qemu-user-static-aarch64")}
+FOR_VM = {"qemu-system-aarch64": ("qemu-system-arm", "qemu-system-aarch64"), "mke2fs": ("e2fsprogs", "e2fsprogs")}
 ARM = pathlib.Path("/proc/sys/fs/binfmt_misc")
 CLONE_NEWNS, CLONE_NEWUSER, CLONE_NEWNET = 0x20000, 0x10000000, 0x40000000
 APPARMOR = pathlib.Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
@@ -110,7 +111,7 @@ def how_to_install(needed, kind=None):
     kind = family() if kind is None else kind
     if kind is None:
         return "install what has " + ", ".join(needed)
-    everything = {**NEEDED, **FOR_BROWSER, **FOR_DJI}
+    everything = {**NEEDED, **FOR_BROWSER, **FOR_DJI, **FOR_VM}
     packages = " ".join(dict.fromkeys(everything[what][kind] for what in needed))
     return ("sudo apt install --no-install-recommends " if kind == 0 else "sudo dnf install ") + packages
 

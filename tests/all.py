@@ -54,6 +54,7 @@ def tasks():
     for name in ("flash", "seal", "seam", "app"):
         out.append(Task(f"goggles {name}", [sys.executable, "-m", f"tests.goggles_{name}"], ("goggles", "browser")))
     out.append(Task("dji", [*tgemu, "dji", "--check"], ("dji",)))
+    out.append(Task("vm", [*tgemu, "vm", "--check"], ("vm",)))
     for task in out:
         lacks = [name for name in task.needs if not recipes.built(name)]
         task.lacks = f"without {', '.join(lacks)}" if lacks else ""

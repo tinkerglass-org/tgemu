@@ -45,6 +45,7 @@ def command(machine, *words):
         "TG_VERSION_SUFFIX": "rig",
         "ANDROID_NDK_HOME": str(RIG / "ndk"),
         "NODE_COMPILE_CACHE": str(RIG / "node-cache"),
+        **machine.config.get("tg", {}),  # the VM has an adb of its own
     }
     return [
         *sealed(machine.config["net"], machine.config.get("shares_net")),

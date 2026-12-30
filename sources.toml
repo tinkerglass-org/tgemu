@@ -120,6 +120,48 @@ x86_64.sha256 = "698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a80
 [tool.ndk]
 version = "27.1.12297006"
 licence = "Android Software Development Kit License Agreement"
-why = "Android's compiler; only for DJI's own UI (docs/dji.md)"
+why = "Android's compiler; only for DJI's own UI (docs/dji.md) and the VM (docs/vm.md)"
 x86_64.url = "https://dl.google.com/android/repository/android-ndk-r27b-linux.zip"
 x86_64.sha256 = "33e16af1a6bbabe12cad54b2117085c07eab7e4fa67cdd831805f0e94fd826c1"
+
+[tool.vm-kernel]
+version = "5.4, android12-gsi"
+licence = "GPL-2.0"
+why = "Google's kernel for Android, which the VM starts in place of DJI's (docs/vm.md)"
+any.url = "https://android.googlesource.com/kernel/prebuilts/5.4/arm64/+/d7e05da262fe939871e9297360d25dbcbd6679cc/kernel-5.4-gz?format=TEXT"
+any.sha256 = "decb522366b737db37687f3174a30655824854830d52cc0d12d911b3da6b7a22"
+
+[tool.vm-virtio_mmio]
+version = "5.4, android12-gsi"
+licence = "GPL-2.0"
+why = "its module for the devices of a VM"
+any.url = "https://android.googlesource.com/kernel/prebuilts/common-modules/virtual-device/5.4/arm64/+/b51bc3b132563404e4885f9f5c849dad96121e0b/virtio_mmio.ko?format=TEXT"
+any.sha256 = "dba9c84aaec8b20b16c55761bbe53cb0457fcf3023da0125273ff60685abbc31"
+
+[tool.vm-virtio_blk]
+version = "5.4, android12-gsi"
+licence = "GPL-2.0"
+why = "its module for the drives of a VM"
+any.url = "https://android.googlesource.com/kernel/prebuilts/common-modules/virtual-device/5.4/arm64/+/b51bc3b132563404e4885f9f5c849dad96121e0b/virtio_blk.ko?format=TEXT"
+any.sha256 = "c36b78569c47e57c67c82ff39705589c75f0dd7160afee55e894ed5611c46485"
+
+[tool.vm-failover]
+version = "5.4, android12-gsi"
+licence = "GPL-2.0"
+why = "its modules for the network of a VM, through which ADB comes in"
+any.url = "https://android.googlesource.com/kernel/prebuilts/common-modules/virtual-device/5.4/arm64/+/b51bc3b132563404e4885f9f5c849dad96121e0b/failover.ko?format=TEXT"
+any.sha256 = "bfe0df045bc69840fbee72fba283ed1558b77cf7583fb66c345480f84033483b"
+
+[tool.vm-net_failover]
+version = "5.4, android12-gsi"
+licence = "GPL-2.0"
+why = "the same"
+any.url = "https://android.googlesource.com/kernel/prebuilts/common-modules/virtual-device/5.4/arm64/+/b51bc3b132563404e4885f9f5c849dad96121e0b/net_failover.ko?format=TEXT"
+any.sha256 = "7a6f633445a9be1dca1fd3a6502405d2a3ec7a2135246bc27ac339a5d9ab1216"
+
+[tool.vm-virtio_net]
+version = "5.4, android12-gsi"
+licence = "GPL-2.0"
+why = "the same"
+any.url = "https://android.googlesource.com/kernel/prebuilts/common-modules/virtual-device/5.4/arm64/+/b51bc3b132563404e4885f9f5c849dad96121e0b/virtio_net.ko?format=TEXT"
+any.sha256 = "e4a818f1916452e2f890b4928b140fd6bf35172102274d8fbac5b389b179ee84"

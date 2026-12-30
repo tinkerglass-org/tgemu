@@ -18,6 +18,7 @@ ABOUT = """Simulates an FPV drone, a RadioMaster TX15 and DJI Goggles 3 on a PC,
   radio                     the radio alone: EdgeTX and the ELRS transmitter
   goggles                   the goggles alone: TinkerGlass and its mods, buttons, log, `tg`
   dji                       the goggles with DJI's own menus, from the firmware of your goggles (optional)
+  vm                        the goggles' whole firmware in a virtual machine (optional)
 runs
   page [RUN]                stored runs
   two [SCENARIO]            the same flight twice at once, one thing changed: --a NAME=VALUE --b NAME=VALUE
@@ -98,6 +99,7 @@ def options():
     todo.add_parser("replay", help="a flight of your own from a Betaflight blackbox log", add_help=False)
     todo.add_parser("goggles", help="the goggles alone; also goggles mod, tg, check, key, snap, sound, build", add_help=False)
     todo.add_parser("dji", help="DJI's own UI with TinkerGlass, from the firmware of your own goggles", add_help=False)
+    todo.add_parser("vm", help="the whole firmware of your own goggles in a virtual machine", add_help=False)
     todo.add_parser("setup", help="fetch and build all of it")
     return parser
 
@@ -114,6 +116,10 @@ def main(words):
         from dji import run as dji
 
         return dji.command(words[1:])
+    if words[:1] == ["vm"]:
+        from vm import run as vm
+
+        return vm.command(words[1:])
     if words[:1] == ["replay"]:
         from replay import __main__ as replay
 

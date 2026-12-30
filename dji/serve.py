@@ -12,7 +12,7 @@ import sys
 import threading
 
 from dji.feed import Feed, flight
-from dji.sandbox import KEYS, STATE, Sandbox
+from dji.sandbox import STATE, Sandbox
 from setup.manifest import Missing
 
 
@@ -22,16 +22,6 @@ def options(parser):
         "--flight", metavar="RUN", default="auto", help="behind the live view: a stored run, none, or (default) one in the air"
     )
     parser.add_argument("--fresh", action="store_true", help="with empty /data, and a new /vendor")
-
-
-def listen(sandbox, pipe):
-    with os.fdopen(os.open(pipe, os.O_RDWR)) as lines:
-        for line in lines:
-            name, _, down = line.strip().partition(" ")
-            if name == "SWIPE" and down != "0":
-                sandbox.swipe()
-            elif name in KEYS:
-                sandbox.key(name, down == "1")
 
 
 def serve(chosen):
@@ -45,7 +35,7 @@ def serve(chosen):
     try:
         sandbox.start()
         os.mkfifo(sandbox.dev / "keys")
-        threading.Thread(target=listen, args=(sandbox, sandbox.dev / "keys"), daemon=True).start()
+        threading.Thread(target=sandbox.listen, args=(sandbox.dev / "keys",), daemon=True).start()
         shown = fed = False
         while not ended.wait(0.1):
             if sandbox.ui.poll() is not None:

@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Ours, imported at the end of DJI's init.rc. Of two services with one name init takes the first, and those of /system come after these.
+
+on early-init
+    mkdir /dev/sysv 0777 root root
+    export LD_PRELOAD /tgemu/lib/loader.so/kernel.so:/tgemu/lib/loader.so/prio.so
+    export TGEMU_APP_PRELOAD /tgemu/lib/loader.so/kernel.so:/tgemu/lib/loader.so/prio.so:/tgemu/lib/loader.so/ion.so:/tgemu/lib/loader.so/media.so:/tgemu/lib/loader.so/display.so
+    export TGEMU_UI /tgemu/dji_glasses
+    mount none /system/bin/dji_glasses /tgemu/dji_glasses bind
+    mount none /tgemu/launcher /system/bin/dji_glasses bind
+    symlink /sys/bus/pci/devices/0000:00:01.0/resource2 /tmp/frame
+    write /sys/bus/pci/devices/0000:00:01.0/enable 1
+
+on init
+    start tgemu_keys
+
+# the table where netd, which makes the rules anew, still looks for the network that ADB comes through
+on boot
+    exec u:r:shell:s0 root -- /system/bin/ip route add 10.0.2.0/24 dev eth0 table 97
+    setprop service.adb.tcp.port 5555
+    start tgemu_adbd
+
+service tgemu_keys /tgemu/keys
+    disabled
+    user root
+    seclabel u:r:init:s0
+
+# DJI's adbd, under a name that its USB scripts do not stop
+service tgemu_adbd /system/bin/adbd --root_seclabel=u:r:su:s0
+    disabled
+    seclabel u:r:adbd:s0
+
+service dji_glasses /system/bin/dji_glasses -g -f
+    disabled
+    user root
+    priority -10
+    seclabel u:r:dji_services:s0
+
+# Left out: each ends at hardware that is not here, and init would start it again for ever. Some are in init.rc itself, hence override.
+service dji_dsp /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0
+
+service dji_sec /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0
+
+service dji_arhome /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0
+
+service dji_media_server /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0
+
+service dji_gfsk_agent /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0
+
+service adbd /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0
+
+service dji_camera3 /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0
+
+service cam_logcat /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0
+
+service interconnect_service /system/bin/true
+    disabled
+    oneshot
+    override
+    seclabel u:r:shell:s0

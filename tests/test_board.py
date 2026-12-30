@@ -87,7 +87,8 @@ class Board:
 
     async def start(self):
         self.process = await asyncio.create_subprocess_exec(
-            str(FW), env=self.env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            str(FW), env=self.env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+        )
         self.reader = asyncio.create_task(self._read())
 
     async def _read(self):
@@ -208,8 +209,7 @@ class ScreenStream:
         self.frames = 0
         self.hello = crsf.packet(0, struct.pack("<BHHBB", 1, 480, 320, 32, 16))
         pixels = bytes(1024)
-        self.tiles = [crsf.packet(1, bytes([col, row, 0]) + pixels)
-                      for row in range(20) for col in range(15)]
+        self.tiles = [crsf.packet(1, bytes([col, row, 0]) + pixels) for row in range(20) for col in range(15)]
 
     def feed(self, data):
         for b in data:
@@ -250,7 +250,7 @@ class ScreenStream:
             next_due += len(self.hello) / self.rate
             while not writer.is_closing():
                 for start in range(0, len(self.tiles), 4):
-                    batch = self.tiles[start:start + 4]
+                    batch = self.tiles[start : start + 4]
                     now = loop.time()
                     if next_due > now:
                         await asyncio.sleep(next_due - now)
@@ -331,8 +331,7 @@ class Rig:
             picture_port = self.reserve.getsockname()[1]
         self.usb_server = await asyncio.start_server(self.radio.handle, "127.0.0.1", 0)
         usb_port = self.usb_server.sockets[0].getsockname()[1]
-        env = {"SIM_USB": f"127.0.0.1:{usb_port}", "SIM_TELEMETRY_PORT": str(telemetry_port),
-               "SIM_PICTURE_PORT": str(picture_port)}
+        env = {"SIM_USB": f"127.0.0.1:{usb_port}", "SIM_TELEMETRY_PORT": str(telemetry_port), "SIM_PICTURE_PORT": str(picture_port)}
         self.board = Board(self.folder, env)
         await self.board.start()
 
@@ -421,8 +420,10 @@ async def test_a(name, picture):
         tcp_ok = (not picture) or (rig.picture_accepted >= 1 and rig.picture_bytes == 0)
         ok = got and out == frames and extra == 0 and tcp_ok
         detail = f"picture={'listener' if picture else 'none'}"
-        print(f"{'ok  ' if ok else 'FAIL'} (a) {name}: 5 GPS in, {len(out)} out, identical={out == frames}, "
-              f"other={extra}, {detail}, tcp_bytes={rig.picture_bytes}")
+        print(
+            f"{'ok  ' if ok else 'FAIL'} (a) {name}: 5 GPS in, {len(out)} out, identical={out == frames}, "
+            f"other={extra}, {detail}, tcp_bytes={rig.picture_bytes}"
+        )
         return ok
     finally:
         await rig.stop()
@@ -478,8 +479,7 @@ async def test_b():
         text = rig.board.text(mark)
         found = [word for word in ("scanning", "looking", "joining") if word in text]
         ok = out == frames and not found
-        print(f"{'ok  ' if ok else 'FAIL'} (b) armed 60 s: 60 GPS in, {len(out)} out, identical={out == frames}, "
-              f"forbidden={found}")
+        print(f"{'ok  ' if ok else 'FAIL'} (b) armed 60 s: 60 GPS in, {len(out)} out, identical={out == frames}, forbidden={found}")
         return ok
     finally:
         await rig.stop()
@@ -537,8 +537,10 @@ async def test_d():
         text = rig.board.text(mark)
         scans = text.count("scanning") + text.count("looking for")
         ok = lost and resumed and elapsed <= 20 and scans == 0
-        print(f"{'ok  ' if ok else 'FAIL'} (d) hotspot gone 8 s in flight: lost={lost}, "
-              f"datagram back after {elapsed:.2f} s, scans_or_looks={scans}")
+        print(
+            f"{'ok  ' if ok else 'FAIL'} (d) hotspot gone 8 s in flight: lost={lost}, "
+            f"datagram back after {elapsed:.2f} s, scans_or_looks={scans}"
+        )
         return ok
     finally:
         stop.set()
@@ -576,8 +578,10 @@ async def test_e():
         back = await rig.board.wait("I net: address", 8, since=resume)
         resumed = await wait_until(lambda: len(rig.sink.got) > settled, 8)
         ok = off and wanted and back and resumed
-        print(f"{'ok  ' if ok else 'FAIL'} (e) no STATE for {held:.1f} s in flight: Wi-Fi off={off}, "
-              f"Wi-Fi wanted={wanted}, address={back}, datagrams={resumed}")
+        print(
+            f"{'ok  ' if ok else 'FAIL'} (e) no STATE for {held:.1f} s in flight: Wi-Fi off={off}, "
+            f"Wi-Fi wanted={wanted}, address={back}, datagrams={resumed}"
+        )
         return ok
     finally:
         stop.set()
@@ -657,8 +661,10 @@ async def test_busy_disarmed(name, picture_rate=None, pause_at=None):
             print(f"FAIL {name}: picture not flowing")
             return False
         latencies, lost, other, rate, elapsed = await busy_run(rig, screen, pause_at=pause_at)
-        print(f"ok   {name}: {600} frames in {elapsed:.1f} s, {summarize(latencies)}, lost={lost}, other={other}, "
-              f"screen={rate / 1e6:.2f} MB/s")
+        print(
+            f"ok   {name}: {600} frames in {elapsed:.1f} s, {summarize(latencies)}, lost={lost}, other={other}, "
+            f"screen={rate / 1e6:.2f} MB/s"
+        )
         return lost == 0 and other == 0
     finally:
         screen.stop()
@@ -693,9 +699,11 @@ async def test_busy_armed(name):
         latencies, lost, other, rate, elapsed = await busy_run(rig, screen)
         quiet_picture = rig.picture_bytes == bytes_mark and rig.picture_accepted == accepted_mark
         ok = lost == 0 and other == 0 and quiet_picture
-        print(f"{'ok  ' if ok else 'FAIL'} {name}: {600} frames in {elapsed:.1f} s, {summarize(latencies)}, lost={lost}, "
-              f"other={other}, screen={rate / 1e6:.2f} MB/s, picture_bytes_after_arm={rig.picture_bytes - bytes_mark}, "
-              f"connections_after_arm={rig.picture_accepted - accepted_mark}")
+        print(
+            f"{'ok  ' if ok else 'FAIL'} {name}: {600} frames in {elapsed:.1f} s, {summarize(latencies)}, lost={lost}, "
+            f"other={other}, screen={rate / 1e6:.2f} MB/s, picture_bytes_after_arm={rig.picture_bytes - bytes_mark}, "
+            f"connections_after_arm={rig.picture_accepted - accepted_mark}"
+        )
         return ok
     finally:
         screen.stop()
@@ -735,8 +743,10 @@ async def test_reset():
             scans = text.count("scanning") + text.count("looking for")
             good = resumed and scans == 0 and "I bridge: armed" in text and "I net: joining" in text
             ok &= good
-            print(f"{'ok  ' if good else 'FAIL'} reset in flight, killed {delay} s: positions back in {elapsed:.2f} s, "
-                  f"resumed={resumed}, scans={scans}")
+            print(
+                f"{'ok  ' if good else 'FAIL'} reset in flight, killed {delay} s: positions back in {elapsed:.2f} s, "
+                f"resumed={resumed}, scans={scans}"
+            )
     finally:
         stop.set()
         if sender is not None:
@@ -796,12 +806,20 @@ async def test_reset():
 async def main():
     if not FW.exists():
         raise SystemExit(f"no {FW}: run ./tgemu setup board")
-    results = [await test_usb(), await test_a("a-none", False), await test_a("a-listener", True),
-               await test_b(), await test_c(), await test_d(), await test_e(), await test_reset(),
-               await test_busy_disarmed("f", None, None),
-               await test_busy_disarmed("g-slow", 50_000, None),
-               await test_busy_disarmed("g-stop", None, 3.0),
-               await test_busy_armed("h")]
+    results = [
+        await test_usb(),
+        await test_a("a-none", False),
+        await test_a("a-listener", True),
+        await test_b(),
+        await test_c(),
+        await test_d(),
+        await test_e(),
+        await test_reset(),
+        await test_busy_disarmed("f", None, None),
+        await test_busy_disarmed("g-slow", 50_000, None),
+        await test_busy_disarmed("g-stop", None, 3.0),
+        await test_busy_armed("h"),
+    ]
     print("all good" if all(results) else "FAILED")
     return 0 if all(results) else 1
 

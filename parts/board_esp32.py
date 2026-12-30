@@ -90,11 +90,15 @@ async def main():
     state = pathlib.Path(part.folder) / "board"
     hotspot = bool(part.set.get("hotspot", True))
     restarted = setup(state, hotspot)
-    env = {**os.environ, "SIM_DIR": str(state), "SIM_REASON": "4" if restarted else "1",
-           "SIM_USB": f"127.0.0.1:{part.ports['usb_in']}",
-           "SIM_TELEMETRY_PORT": str(part.ports["wifi_in"]),
-           "SIM_STATE_PORT": str(part.ports["wifi_in"]),
-           "SIM_PICTURE_PORT": str(part.ports["wifi_in"])}
+    env = {
+        **os.environ,
+        "SIM_DIR": str(state),
+        "SIM_REASON": "4" if restarted else "1",
+        "SIM_USB": f"127.0.0.1:{part.ports['usb_in']}",
+        "SIM_TELEMETRY_PORT": str(part.ports["wifi_in"]),
+        "SIM_STATE_PORT": str(part.ports["wifi_in"]),
+        "SIM_PICTURE_PORT": str(part.ports["wifi_in"]),
+    }
     pending_picture = 0
     screen = bool(part.set.get("screen"))
 
@@ -119,8 +123,13 @@ async def main():
     log_path = state / "fw.log"
     log_file = open(log_path, "ab", buffering=0)
     process = await asyncio.create_subprocess_exec(
-        str(FW), env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT, preexec_fn=die_with_parent)
+        str(FW),
+        env=env,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        preexec_fn=die_with_parent,
+    )
     output = process.stdout
     if output is None:
         raise RuntimeError("board firmware has no output")
@@ -136,8 +145,7 @@ async def main():
         raise RuntimeError(f"board firmware ended: {code}")
 
     part.changed = lambda new: write_ap(state, bool(part.set.get("hotspot", True))) if "hotspot" in new else None
-    jobs = [asyncio.create_task(relay()), asyncio.create_task(watch_fw()),
-            asyncio.create_task(power_watch(log_path))]
+    jobs = [asyncio.create_task(relay()), asyncio.create_task(watch_fw()), asyncio.create_task(power_watch(log_path))]
     if server is not None:
         jobs += [asyncio.create_task(picture_report()), asyncio.create_task(server.serve_forever())]
     try:

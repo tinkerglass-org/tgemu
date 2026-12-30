@@ -38,7 +38,9 @@ def tree(platform, to=PLATFORM, for_goggles=False):
         shutil.rmtree(to / "mods/analog", ignore_errors=True)
         fetch.patch(to, ROOT / "patches/goggles-x86.patch")
         analog = to / "mods-external/analog"
-        fetch.patch(analog, ROOT / "patches/analog-x86.patch")
+        # upstream's tree has no iqcap; its service is another one than the fork's
+        which = "analog" if (analog / "view/iqcap.c").exists() else "analog-upstream"
+        fetch.patch(analog, ROOT / f"patches/{which}-x86.patch")
         # x86: the radio is the made-up air, not a Sparrow2 hook; the viewer, scanner and audience keep the mod's own radio calls.
         shutil.copy(ROOT / "analog/native/radio_emu.c", analog / "view/radio.c")
         for name in ("air.c", "air.h", "sender.c", "sender.h", "walls.c", "walls.h", "noise.h"):

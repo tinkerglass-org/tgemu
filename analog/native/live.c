@@ -294,8 +294,13 @@ int screen_timing(int *h, int *v) {
     (void)h, (void)v;
     return -1;
 }
+#ifdef TGEMU_ANALOG_UPSTREAM
+int screen_stop(int h, int v) {
+#else
 int screen_stop(int h, int v, int pal) {
-    (void)h, (void)v, (void)pal;
+    (void)pal;
+#endif
+    (void)h, (void)v;
     return -1;
 }
 int screen_start(void) { return -1; }

@@ -6,9 +6,15 @@ set(host TG_HOST CVBS_OUT_YUV)
 
 # What the picture is made with, built as the mod's own tests build it: no fused multiply-adds, so that it rounds as on the goggles.
 # Its radio.c, screen.c and trim.c talk to the goggles' hardware: native/ stands in for them.
-foreach(name fm_cvbs_demod picture iqlp offset follow mrc4 pair settings hud cast iqcap logstamp)
-  list(APPEND view ${TGEMU_ANALOG}/view/${name}.c)
+# The fork (cast, iqcap, Audience) and upstream's tree do not have the same files or calls: TGEMU_ANALOG_UPSTREAM tells them apart.
+foreach(name fm_cvbs_demod picture iqlp offset follow mrc4 pair settings hud cast iqcap grain logstamp)
+  if(EXISTS ${TGEMU_ANALOG}/view/${name}.c)
+    list(APPEND view ${TGEMU_ANALOG}/view/${name}.c)
+  endif()
 endforeach()
+if(NOT EXISTS ${TGEMU_ANALOG}/view/iqcap.c)
+  list(APPEND host TGEMU_ANALOG_UPSTREAM)
+endif()
 add_library(analog_view OBJECT ${view})
 target_compile_options(analog_view PRIVATE -O3 -ffp-contract=off -w)
 

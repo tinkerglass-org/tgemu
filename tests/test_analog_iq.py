@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from analog import iq, still
-from chain.paths import BIN
+from chain.paths import BIN, BUILD
 
 STEADY = "ground=0 scatter=90 power_mw=25 seed=3"
 # analog/native/live.c reads the camera's two shared files; empty ones are enough for the capture replay path.
@@ -74,6 +74,13 @@ def main():
         capture.write_bytes(capture.read_bytes()[:-5])
         done = subprocess.run([sys.executable, "-m", "analog.iq", "inspect", str(capture)], capture_output=True, text=True)
         assert done.returncode == 1 and "incomplete payload" in done.stderr and "Traceback" not in done.stderr, done.stderr
+        if not (BUILD / "sources/analog/view/audience.c").exists():
+            # upstream's viewer replays one-byte phase frames only, one antenna's; the fork's takes all four
+            (folder / "one.conf").write_text("antennas=Best one\n")
+            subprocess.run(
+                [*argv, "-c", folder / "one.conf"], check=True, stderr=subprocess.DEVNULL, env={"AIR_ALONE": "1", "OMP_NUM_THREADS": "1"}
+            )
+            assert list(iq.inspect(capture)["formats"]) == ["PHASE8"], iq.inspect(capture)
         status = live_capture(folder, capture)
         assert "state=viewing" in status and "sync=100" in status, status[:400]
     print("all good")

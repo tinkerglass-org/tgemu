@@ -47,7 +47,24 @@ def main():
         made = folder / "made"
         made.mkdir()
         capture = made / "made.iqp"
-        argv = [str(BIN / "analog/analog_bench"), "-v", folder / "ntsc", "-a", STEADY, "-t", "0.6", "-w", str(capture), "-o", str(made)]
+        # upstream's viewer replays one-byte phase frames only, one antenna's, and it has no Audience; the fork's takes all four
+        fork = (BUILD / "sources/analog/view/audience.c").exists()
+        (folder / "conf").write_text("" if fork else "antennas=Best one\n")
+        argv = [
+            str(BIN / "analog/analog_bench"),
+            "-v",
+            folder / "ntsc",
+            "-a",
+            STEADY,
+            "-t",
+            "0.6",
+            "-w",
+            str(capture),
+            "-o",
+            str(made),
+            "-c",
+            str(folder / "conf"),
+        ]
         subprocess.run(argv, check=True, stderr=subprocess.DEVNULL, env={"AIR_ALONE": "1", "OMP_NUM_THREADS": "1"})
         report = run(str(capture), "--seconds", "1", "--json")
         assert report["status"].get("state") == "viewing", report
@@ -58,7 +75,7 @@ def main():
         assert analog and analog["processes"] >= 2 and analog["cpu_s"] > 0, report["performance"]
         assert report["performance"]["updates_per_s"] > 1, report["performance"]
 
-        report = run("--air", "--search", "--audience", "--seconds", "1", "--json")
+        report = run("--air", "--search", *["--audience"] * fork, "--seconds", "1", "--json")
         assert report["capture"] is None, report
         if len(os.sched_getaffinity(0)) >= 8:  # the air takes about four of them
             assert report["performance"]["updates_per_s"] > 30, "the air falls behind real time"
@@ -67,7 +84,7 @@ def main():
         assert report["status"].get("channel") == "R1", report["status"]
         assert not report["faults"], report
         assert any("search: found R1 5658 MHz" in line for line in report["ok"]), report["ok"]
-        assert any("audience: 0 R 1 5658 live ntsc" in line for line in report["ok"]), report["ok"]
+        assert not fork or any("audience: 0 R 1 5658 live ntsc" in line for line in report["ok"]), report["ok"]
         analog = report["performance"]["parts"].get("analog")
         assert analog and analog["processes"] >= 2 and analog["cpu_s"] > 0, report["performance"]
     print("all good")

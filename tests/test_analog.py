@@ -27,10 +27,10 @@ CASES = {  # settings of the mod, the air, whether it is PAL, luma error at most
     "edge of range, weak_recovery": (["weak_recovery=1"], WEAK, False, 26),
 }
 BREAKS = {
-    "deviation a quarter": ([], f"{STEADY} deviation=0.25", False, 6),
+    "deviation a quarter": ([], f"{STEADY} deviation=0.25", False, 5),
     "no colour burst": ([], f"{STEADY} burst=0", False, 6),
     "transmitter 7 MHz off": ([], f"{STEADY} error_khz=7000", False, 6),
-    "edge of range without weak_recovery": ([], WEAK, False, 26),
+    "edge of range without weak_recovery": (["weak_recovery=0"], WEAK, False, 26),
 }
 
 

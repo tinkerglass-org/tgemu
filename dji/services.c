@@ -27,6 +27,7 @@ static void stop(int sig) {
 static pid_t spawn(char *const argv[], const char *log) {
     pid_t pid = fork();
     if (pid != 0) return pid;
+    signal(SIGPIPE, SIG_DFL); /* ignored is inherited through exec */
     int devnull = open("/dev/null", O_RDONLY);
     if (devnull >= 0) dup2(devnull, 0);
     if (log) {

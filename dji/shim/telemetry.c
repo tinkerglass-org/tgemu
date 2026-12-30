@@ -16,8 +16,8 @@
 #include <unistd.h>
 
 typedef struct __attribute__((packed)) {
-    double lat, lon, home_lat, home_lon; /* degrees */
-    float yaw, alt, speed;               /* degrees, metres, metres a second */
+    double lat, lon, home_lat, home_lon;     /* degrees */
+    float yaw, alt, speed, course, home_alt; /* degrees, metres, metres a second, degrees, metres above sea level */
     int32_t armed, home_valid, sats;
 } telemetry_t;
 
@@ -46,6 +46,7 @@ static int homehud_installed(void) {
 
 static void read_telemetry(telemetry_t *t) {
     static const size_t size = sizeof(telemetry_t);
+    memset(t, 0, size);
     int fd = open("/tmp/telemetry", O_RDONLY | O_CLOEXEC);
     if (fd < 0) return;
     ssize_t n = read(fd, t, size);
@@ -59,12 +60,12 @@ static void event(void *buffer, uint32_t len, const uint8_t *payload) {
     memcpy((uint8_t *)buffer + 0x14, payload, len);
 }
 
-/* D2H: the home position relative to the aircraft, east and north in metres, as Home HUD's native hook sends it. */
+/* D2H: where the aircraft is from home, north and east in metres, as Home HUD's native hook sends it. */
 static void home_vector(const telemetry_t *t, float *x, float *y) {
     const double rad = 3.14159265358979323846 / 180.0;
     const double metres = 111194.92664455873;
-    *x = (float)((t->home_lon - t->lon) * metres * cos(t->home_lat * rad));
-    *y = (float)((t->home_lat - t->lat) * metres);
+    *x = (float)((t->lat - t->home_lat) * metres);
+    *y = (float)((t->lon - t->home_lon) * metres * cos(t->home_lat * rad));
 }
 
 static void *lookup_in(void *library, const char *name) { return library ? dlsym(library, name) : NULL; }
@@ -95,7 +96,7 @@ static void *runner(void *arg) {
     void (*push_signal)(int) = NULL;
     const int homehud = homehud_installed();
     if (!homehud) {
-        while (!get_instance || !push_osd || !push_home) {
+        while (!manager) {
             if (!get_instance) get_instance = lookup("_ZN14FlyCtrlManager11getInstanceEv");
             if (!push_osd) push_osd = lookup("_ZN14FlyCtrlManager17handlePushOsdDataEP17duss_event_clientP10duss_eventPv");
             if (!push_home) push_home = lookup("_ZN14FlyCtrlManager23handleFcPushOsdHomeDataEP17duss_event_clientP10duss_eventPv");
@@ -107,7 +108,6 @@ static void *runner(void *arg) {
             if (!manager) usleep(200000);
         }
     }
-    if (!push_signal) push_signal = lookup("DeviceVTSignalQualityDown_PushData");
     static double sent_lat, sent_lon;
     static uint8_t home_count;
     static int sent_home;
@@ -123,6 +123,7 @@ static void *runner(void *arg) {
         }
         /* No modem VT link in the sandbox: its periodic clear leaves the video downlink quality at 0, and DJI's own
          * speed/distance formatters print dashes while it is. Keep it nonzero so the native readouts show the feed. */
+        if (!push_signal) push_signal = lookup("DeviceVTSignalQualityDown_PushData");
         if (push_signal) push_signal(100);
         if (homehud) continue;
         if (!sent_home || fabs(t.home_lat - sent_lat) > 1e-9 || fabs(t.home_lon - sent_lon) > 1e-9) {
@@ -143,10 +144,17 @@ static void *runner(void *arg) {
             double lon = t.lon * rad, lat = t.lat * rad;
             memcpy(p + 0x00, &lon, 8);
             memcpy(p + 0x08, &lat, 8);
-            int16_t height = (int16_t)lroundf(t.alt * 10.0f), yaw = (int16_t)lroundf(t.yaw * 10.0f);
-            int16_t speed = (int16_t)lroundf(t.speed * 10.0f);
+            float heading = fmodf(t.yaw, 360.0f);
+            if (heading > 180.0f) heading -= 360.0f;
+            if (heading < -180.0f) heading += 360.0f;
+            const float course = t.course * (float)rad;
+            int16_t height = (int16_t)lroundf((t.alt - t.home_alt) * 10.0f), yaw = (int16_t)lroundf(heading * 10.0f);
+            int16_t north = (int16_t)lroundf(t.speed * cosf(course) * 10.0f);
+            int16_t east = (int16_t)lroundf(t.speed * sinf(course) * 10.0f);
             memcpy(p + 0x10, &height, 2);
-            memcpy(p + 0x12, &speed, 2);
+            memcpy(p + 0x12, &north, 2);
+            memcpy(p + 0x14, &east, 2);
+            memcpy(p + 0x16, (int16_t[]){ 0 }, 2);
             memcpy(p + 0x1c, &yaw, 2);
             p[0x1e] = 1; /* fc_mode */
             uint32_t status = ((uint32_t)4 << 18) | (1u << 15) | ((uint32_t)t.armed << 3);

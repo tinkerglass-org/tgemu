@@ -20,9 +20,7 @@ from chain.run import answers
 from dji.build import HERE
 
 PORT = 14550
-TELEMETRY = struct.Struct(
-    "<4d3f3i"
-)  # dji/shim/telemetry.c: lat lon home_lat home_lon yaw alt speed armed home_valid sats (degrees, degrees, m/s)
+TELEMETRY = struct.Struct("<4d5f3i")  # dji/shim/telemetry.c: lat lon home_lat home_lon yaw alt speed course home_alt armed home_valid sats
 SEND = f"""
 import fcntl, socket, struct, sys
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -82,6 +80,8 @@ class Feed:
             "yaw": 0.0,
             "alt": 0.0,
             "speed": 0.0,
+            "course": 0.0,
+            "home_alt": 0.0,
             "armed": 0,
             "home_valid": 0,
             "sats": 0,
@@ -97,8 +97,11 @@ class Feed:
         if kind == crsf.GPS:
             one = crsf.position(raw)
             if one["lat"] != 0.0 or one["lon"] != 0.0:
-                self.state |= {k: one[k] for k in ("lat", "lon", "alt", "speed", "sats")}
-                self.state["home_valid"] = int(one["sats"] >= 4)
+                self.state |= {k: one[k] for k in ("lat", "lon", "alt", "speed", "course", "sats")}
+                if one["sats"] >= 4:  # the flight controller keeps its home when satellites are lost later
+                    if not self.state["home_valid"]:
+                        self.state["home_alt"] = one["alt"]
+                    self.state["home_valid"] = 1
         elif kind == crsf.ATTITUDE:
             _, _, yaw = crsf.attitude(raw)
             self.state["yaw"] = math.degrees(yaw)
@@ -123,6 +126,8 @@ class Feed:
                 s["yaw"],
                 s["alt"],
                 s["speed"],
+                s["course"],
+                s["home_alt"],
                 s["armed"],
                 s["home_valid"],
                 s["sats"],

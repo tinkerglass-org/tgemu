@@ -33,6 +33,8 @@ def make_feed(tmp):
         "yaw": 0.0,
         "alt": 0.0,
         "speed": 0.0,
+        "course": 0.0,
+        "home_alt": 0.0,
         "armed": 0,
         "home_valid": 0,
         "sats": 0,
@@ -53,14 +55,24 @@ def main():
         file = pathlib.Path(name) / "telemetry"
         state = feed.TELEMETRY.unpack(file.read_bytes())
         assert state[0] > LAT and state[1] > LON and state[2:4] == (LAT, LON), state
-        assert abs(state[4] - 90.0) < 0.1 and state[5] == 5.0 and abs(state[6] - 10.0) < 0.01, state
-        assert state[7:] == (0, 1, 12), state
+        assert (
+            abs(state[4] - 90.0) < 0.1
+            and state[5] == 5.0
+            and abs(state[6] - 10.0) < 0.01
+            and abs(state[7] - 123.0) < 0.01
+            and state[8] == 5.0
+        ), state
+        assert state[9:] == (0, 1, 12), state
         one.wrote = 0.0
         one.telemetry(armed.hex())
-        assert feed.TELEMETRY.unpack(file.read_bytes())[7] == 1
+        assert feed.TELEMETRY.unpack(file.read_bytes())[9] == 1
         one.wrote = 0.0
         one.telemetry(disarmed.hex())
-        assert feed.TELEMETRY.unpack(file.read_bytes())[7] == 0
+        assert feed.TELEMETRY.unpack(file.read_bytes())[9] == 0
+        few = crsf.frame(crsf.GPS, struct.pack(">iiHHHB", round(LAT * 1e7), round(LON * 1e7), 0, 0, 1000, 3))
+        one.wrote = 0.0
+        one.telemetry(few.hex())
+        assert feed.TELEMETRY.unpack(file.read_bytes())[10:] == (1, 3), "home stays known with few satellites"
     if cc := shutil.which("cc"):
         with tempfile.TemporaryDirectory(prefix="tgemu-dji-payload-") as name:
             program = pathlib.Path(name) / "payload"

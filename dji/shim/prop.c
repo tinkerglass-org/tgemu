@@ -70,8 +70,8 @@ EXPORT const struct prop_info *__system_property_find_nth(unsigned n) {
     return n < (unsigned)nprops ? &props[n] : NULL;
 }
 EXPORT void __system_property_read(const struct prop_info *pi, char *name, char *value) {
-    if (name) strncpy(name, pi ? pi->name : "", NAMEMAX - 1);
-    if (value) strncpy(value, pi ? pi->value : "", PROP_VALUE_MAX - 1);
+    if (name) strncpy(name, pi ? pi->name : "", NAMEMAX - 1), name[NAMEMAX - 1] = 0;
+    if (value) strncpy(value, pi ? pi->value : "", PROP_VALUE_MAX - 1), value[PROP_VALUE_MAX - 1] = 0;
 }
 EXPORT int __system_property_get(const char *name, char *value) {
     struct prop_info *pi = find(name);

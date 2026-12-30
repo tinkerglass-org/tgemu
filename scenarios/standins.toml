@@ -1,0 +1,14 @@
+about = "Stand-ins only: tries the links without any firmware"
+
+[parts]
+flight = "scripted"
+drone = "schedule"
+receiver = "queue"
+module = "plain"
+radio = "plain"
+goggles = "home"
+
+[set]
+armed = true
+fix = true
+ratio = "1:8"

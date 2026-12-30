@@ -1,0 +1,45 @@
+# The blocks of ./tgemu diagram (docs/diagrams/devices.svg): what runs in each device, and what is imitated under it, each as [what, how].
+# art: the picture in docs/art.
+
+[drone]
+name = "Drone"
+art = "drone"
+runs = [
+  ["Betaflight", "its SITL target: the firmware as a Linux program"],
+  ["ExpressLRS receiver", "its firmware as a Linux program, built by TXSIM"],
+]
+imitated = [
+  ["Airframe, motors, wind", "parts/flight_quad.py takes the motor outputs"],
+  ["Gyro, GPS, barometer", "parts/flight_quad.py sends them over UDP"],
+  ["2.4 GHz chip and the air", "TXSIM: loss by distance and power"],
+  ["Camera", "camera/camera.c draws a made-up place"],
+]
+
+[radio]
+name = "RadioMaster TX15"
+art = "radio"
+runs = [
+  ["EdgeTX", "its simulator target, without a window"],
+  ["ExpressLRS transmitter", "its firmware as a Linux program, built by TXSIM"],
+]
+imitated = [
+  ["Sticks and switches", "chain/pilot.py sets their voltages"],
+  ["Screen, keys, touch", "the page shows the screen and sends the keys"],
+  ["Module's serial port", "a TCP socket (patches/edgetx.patch)"],
+  ["Battery, sound", "a fixed voltage; no sound"],
+]
+
+[goggles]
+name = "DJI Goggles 3"
+art = "goggles"
+runs = [
+  ["TinkerGlass and its mods", "compiled for x86, in Linux namespaces"],
+  ["DJI's menus (optional)", "in qemu, from the firmware of your goggles"],
+]
+imitated = [
+  ["DJI's menus and OSD", "goggles/ui draws a few simple ones"],
+  ["Android start-up", "goggles/init.py"],
+  ["Flash, power cuts", "goggles/flash.c forgets what was not synced"],
+  ["Wi-Fi card", "goggles/ui/wifi_card.c"],
+  ["Video link", "the camera's picture, unchanged"],
+]

@@ -35,6 +35,7 @@ NEEDS = {
     "camera": ("camera",),
     "flight": ("betaflight",),
     "radio": ("edgetx", "elrs"),
+    "validate": ("goggles",),
 }
 
 

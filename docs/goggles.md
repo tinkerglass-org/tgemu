@@ -29,6 +29,7 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 ./tgemu goggles perf                  # CPU, memory and picture updates of every process, for 8 s
 ./tgemu goggles perf --open network --seconds 15
 ./tgemu goggles perf --save base.json --budget budget.json   # exit code 1 over budget
+./tgemu goggles validate FOLDER --budget budget.json         # build, install, settings, page, perf, stop/start
 ```
 
 `perf` samples the processes of one emulated pair of goggles from outside and groups them by the mod or platform part. It

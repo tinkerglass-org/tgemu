@@ -21,15 +21,26 @@ In a flight, with telemetry coming in over Wi-Fi:
 ./tgemu run flight --set 'install=["work/mods/my_mod.zip"]' --set 'mods={"my_mod": "key=value"}'
 ```
 
+One command checks a mod on emulated goggles without a running page: it builds and installs the folder, checks that the mod
+runs and its index row and log are there, changes and restores its settings, opens its console page, measures CPU, memory and
+picture timing with `goggles perf` (optional budget JSON), and stops and starts the mods again:
+
+```sh
+./tgemu goggles validate ~/my-mod
+./tgemu goggles validate ~/my-mod --seconds 10 --settings 2 --budget budget.json
+./tgemu goggles perf --open network --seconds 15    # a detail of the performance probe
+```
+
 | Try | How |
 |---|---|
 | Bad Wi-Fi, a cut link | the slider and the scissors on the page |
 | Your mod crashes or hangs | `./tgemu goggles check crash_init hang_init` does it with a test mod |
 | Power lost in the middle of an update | `./tgemu goggles check cut.update` |
+| Performance regression | `./tgemu goggles validate FOLDER --budget FILE` or `./tgemu goggles perf --budget FILE` |
 
 | Works as on the goggles | Does not |
 |---|---|
 | TinkerGlass, menus of mods, settings, hub, files, Wi-Fi, processes | ARM assembler, DJI's own libraries beyond what `goggles/ui` copies |
-| Crash handling, updates, rollback | speed, memory, heat |
+| Crash handling, updates, rollback, performance estimate | heat, battery life, the mods' NEON code |
 
 Telemetry: CRSF frames, one in each UDP datagram, port 14550. What a mod can count on is in [TinkerGlass's guide](https://github.com/tinkerglass-org/tinkerglass/blob/main/docs/mods.md).

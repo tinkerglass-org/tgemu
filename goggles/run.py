@@ -184,8 +184,13 @@ def command(words):
         from goggles import perf
 
         return perf.command(rest)
+    if verb == "validate":
+        from goggles import validate
+
+        return validate.command(rest)
     sys.exit(
-        f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key ..., snap FILE, sound [FILE], check [NAME], perf"
+        f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key ..., snap FILE, sound [FILE], "
+        "check [NAME], perf, validate FOLDER"
     )
 
 

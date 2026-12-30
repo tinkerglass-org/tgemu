@@ -295,7 +295,7 @@ OPTIONAL = {
         ("camera",),
         asked=True,
         needed=system.FOR_DJI,
-        optional=("homehud",),
+        optional=("homehud", "txscreen"),
     ),
     "board": BOARD,
 }

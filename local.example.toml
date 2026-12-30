@@ -12,9 +12,11 @@
 # [source.betaflight]
 # commit = "ccf9e4209f6b47ed8c5a4d525ed3975d16ddb5d5"
 
-# Home HUD, when its checkout is here: DJI's emulator installs it and feeds it CRSF telemetry over UDP.
+# Home HUD and Radio Screen, when their checkouts are here: the goggles bundle stages them too.
 # [source.homehud]
 # path = "~/git/ai/tinkerglass-mod-homehud"
+# [source.txscreen]
+# path = "~/git/ai/tinkerglass-mod-txscreen"
 
 # DJI's own UI (docs/dji.md): the firmware of your goggles (default: work/firmware/1600), and an adb that is not in PATH.
 # [dji]

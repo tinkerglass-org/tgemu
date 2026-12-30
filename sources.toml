@@ -66,6 +66,12 @@ url = ""
 licence = "AGPL-3.0-or-later"
 why = "the Home HUD mod's native OSD/home hook, to test in DJI's own UI"
 
+# Radio Screen is a local mod: local.toml names its checkout, and the bundle stages it when present.
+[source.txscreen]
+url = ""
+licence = "AGPL-3.0-or-later"
+why = "the Radio Screen mod for the TX15 screen bridge, staged with the other mods when local.toml names it"
+
 # ---- the radio ----
 
 [source.edgetx]

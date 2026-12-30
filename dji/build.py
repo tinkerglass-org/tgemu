@@ -49,9 +49,10 @@ def build():
     launcher(clang)
     recipes.run("cc", "-O2", "-Wall", "-Wextra", ROOT / "dji/video.c", "-ljpeg", "-o", HERE / "video")
     tree(source("platform"), PLATFORM, for_goggles=True)
-    homehud = source("homehud")
-    if homehud.there:
-        fetch.copy(homehud, PLATFORM / "mods-external/homehud")
+    for name in ("homehud", "txscreen"):
+        mod = source(name)
+        if mod.there:
+            fetch.copy(mod, PLATFORM / "mods-external" / name)
     env = {**os.environ, "ANDROID_NDK_HOME": str(ndk), "TG_VERSION_SUFFIX": "dji", "NODE_COMPILE_CACHE": str(HERE / "node-cache")}
     recipes.run("node", "bin/tg.js", "dev", "build", "--experimental", cwd=PLATFORM, env=env)
     (bundle,) = (PLATFORM / "out").glob("tinkerglass-*dji.zip")

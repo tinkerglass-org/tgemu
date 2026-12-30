@@ -1,0 +1,19 @@
+{
+  "schema": 3,
+  "platforms": { "zv902": "1.0.1600" },
+  "sdk": "^1.0.0",
+  "id": "rigtest",
+  "name": "Rig Test",
+  "version": "1.0.0",
+  "summary": "Misbehaves in the ways that Crash Test cannot. For ./tgemu goggles check only.",
+  "license": "AGPL-3.0-or-later",
+  "maturity": "alpha",
+  "default": false,
+  "build": { "preload": { "src": ["rigtest.c"] } },
+  "config": {
+    "slow_s": { "type": "int", "label": "Seconds that its start takes", "default": 0, "min": 0, "max": 120 },
+    "crash_s": { "type": "int", "label": "It writes to address 0 after", "default": 0, "min": 0, "max": 600 },
+    "freeze_s": { "type": "int", "label": "The UI's main thread stops after", "default": 0, "min": 0, "max": 600 },
+    "eat_mb_s": { "type": "int", "label": "Memory it takes each second", "default": 0, "min": 0, "max": 1000 }
+  }
+}

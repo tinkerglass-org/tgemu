@@ -26,24 +26,32 @@ def shims(clang):
         recipes.run(clang, "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-o", SHIMS / f"{file.stem}.so", file, "-lm")
 
 
+def static(clang, out, file):
+    """A static program."""
+    recipes.run(clang, "-Os", "-s", "-static", "-Wall", "-Wextra", "-o", out, file)
+    data = bytearray(out.read_bytes())
+    at, (size, count) = struct.unpack_from("<Q", data, 0x20)[0], struct.unpack_from("<HH", data, 0x36)
+    for header in range(at, at + size * count, size):
+        if struct.unpack_from("<I", data, header)[0] == PT_TLS:
+            struct.pack_into("<Q", data, header + 0x30, 64)  # Android wants this alignment, lld gives 8 to a program without such variables
+    out.write_bytes(data)
+
+
 def launcher(clang):
     """dji/wrapper.c and dji/services.c. Static: in a dynamic one the platform's loader would start every module, and once more
     in the UI after it."""
     for name, file in (("launcher", "dji/wrapper.c"), ("services", "dji/services.c")):
-        out = HERE / name
-        recipes.run(clang, "-Os", "-s", "-static", "-Wall", "-Wextra", "-o", out, ROOT / file)
-        data = bytearray(out.read_bytes())
-        at, (size, count) = struct.unpack_from("<Q", data, 0x20)[0], struct.unpack_from("<HH", data, 0x36)
-        for header in range(at, at + size * count, size):
-            if struct.unpack_from("<I", data, header)[0] == PT_TLS:
-                # Android wants this alignment, lld gives 8 to a program without such variables
-                struct.pack_into("<Q", data, header + 0x30, 64)
-        out.write_bytes(data)
+        static(clang, HERE / name, ROOT / file)
+
+
+def compiler():
+    """Android's own, and the folder of its kit."""
+    ndk = fetch.unpacked("ndk")
+    return ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang", ndk
 
 
 def build():
-    ndk = fetch.unpacked("ndk")
-    clang = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
+    clang, ndk = compiler()
     shims(clang)
     launcher(clang)
     recipes.run("cc", "-O2", "-Wall", "-Wextra", ROOT / "dji/video.c", "-ljpeg", "-o", HERE / "video")

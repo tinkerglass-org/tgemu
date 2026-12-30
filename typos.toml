@@ -1,7 +1,7 @@
 [files]
 extend-exclude = ["third_party/", "patches/", "uv.lock", "web/icons.svg", "web/*.woff2"]
 
-# Short names, words of the CRSF and GPS formats, and one of DJI's own function names
+# Short names, a program, words of the CRSF and GPS formats, and one of DJI's own function names
 [default.extend-words]
 aquire = "aquire"
 ba = "ba"
@@ -9,6 +9,7 @@ fo = "fo"
 fram = "fram"
 helo = "helo"
 iy = "iy"
+mke = "mke"
 ned = "ned"
 rto = "rto"
 sitl = "sitl"

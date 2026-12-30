@@ -37,6 +37,7 @@ art = "goggles"
 runs = [
   ["TinkerGlass and its mods", "compiled for x86, in Linux namespaces"],
   ["DJI's menus (optional)", "in qemu, from the firmware of your goggles"],
+  ["DJI's firmware (optional)", "in a virtual machine: ./tgemu vm"],
   ["DJI's services (optional)", "config store, system, ar_home and charger in qemu"],
 ]
 imitated = [

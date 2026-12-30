@@ -14,7 +14,6 @@ import pathlib
 import re
 import secrets
 import shutil
-import sqlite3
 import struct
 import subprocess
 import threading
@@ -25,6 +24,7 @@ from chain import child
 from chain.paths import WORK
 from dji import firmware
 from dji.build import HERE, SHIMS, STAGE
+from dji.hands import Hands, first_settings
 from goggles.seen import memory
 from setup import system
 from setup.manifest import Missing
@@ -52,8 +52,6 @@ PRELOAD = [
     "mcu",
     "telemetry",
 ]
-KEYS = {"BACK": 158, "OK": 28, "UP": 108, "DOWN": 103, "LEFT": 106, "RIGHT": 105}  # TinkerGlass's contract/device.json, as the UI gets them
-EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
 # DJI's product numbers. An air unit gets DJI's small OSD, a whole drone the full one
 AIRCRAFT = {
     "o4-pro": 141,
@@ -115,7 +113,7 @@ def below(pid):
     return out
 
 
-class Sandbox:
+class Sandbox(Hands):
     ui: Any = None
 
     def __init__(self, folder, aircraft="o4-pro", fresh=False, linked=False, modem_state=None):
@@ -209,11 +207,7 @@ class Sandbox:
             file = config / f"{mod}.conf"
             if not file.exists():
                 file.write_text(lines)
-        if (STATE / "data/us.db").exists():
-            return
-        with contextlib.closing(sqlite3.connect(STATE / "data/us.db")) as known, known:
-            known.execute("create table user_settings_kv(name text primary key, value integer)")
-            known.executemany("insert into user_settings_kv values (?, ?)", (("language", 2), ("novice_guidance", 1)))
+        first_settings(STATE / "data")
 
     def command(self, *words):
         top, dev, shims = self.system / "sysroot", self.dev, ":".join(f"{INSIDE}/{name}.so" for name in PRELOAD)
@@ -289,23 +283,6 @@ class Sandbox:
 
     def event(self, kind, code, value):
         os.write(self.events, struct.pack("<qqHHi", 0, 0, kind, code, value))
-
-    def key(self, name, down):
-        self.event(EV_KEY, KEYS[name], int(down))
-
-    def swipe(self):
-        """A finger over the touch pad from front to back, which opens DJI's menu."""
-        x, y, finger = 53, 54, 57
-        for code, value in ((47, 0), (finger, 1), (x, 100), (y, 540), (48, 5), (58, 200)):
-            self.event(EV_ABS, code, value)
-        self.event(EV_SYN, 0, 0)
-        for step in range(1, 9):
-            self.event(EV_ABS, x, 100 + 1700 * step // 8)
-            self.event(EV_ABS, y, 540)
-            self.event(EV_SYN, 0, 0)
-            time.sleep(0.025)
-        self.event(EV_ABS, finger, -1)
-        self.event(EV_SYN, 0, 0)
 
     def same_starts(self):
         """A program tells in its status file when it started, and others believe it only if /proc says the same. In qemu its own

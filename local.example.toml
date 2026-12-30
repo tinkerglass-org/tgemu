@@ -27,6 +27,10 @@
 # firmware = "/big/disk/goggles-1600"
 # adb = "/opt/platform-tools/adb"
 
+# The whole firmware in a virtual machine (docs/vm.md): its folder (default: work/firmware/1600-vm).
+# [vm]
+# firmware = "/big/disk/goggles-1600-vm"
+
 # ./tgemu view: the run is on another computer, the page here, through ssh.
 # [view]
 # host = "server"

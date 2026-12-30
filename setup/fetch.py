@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Fetches the sources at their commits and the tools by their checksums, each once."""
 
+import base64
 import hashlib
 import os
 import pathlib
@@ -100,14 +101,17 @@ def patch(tree, file):
 
 def download(url, sha256):
     """The file, once its checksum is right."""
-    kept = WORK / "downloads" / url.rsplit("/", 1)[1]
+    kept = WORK / "downloads" / url.partition("?")[0].rsplit("/", 1)[1]
     if kept.exists() and checksum(kept) == sha256:
         return kept
     kept.parent.mkdir(parents=True, exist_ok=True)
     print(f"fetching {url}", flush=True)
     part = kept.with_name(kept.name + ".part")
     with urllib.request.urlopen(url, timeout=60) as there, open(part, "wb") as here:
-        shutil.copyfileobj(there, here, 1 << 20)
+        if url.endswith("?format=TEXT"):  # the only way that Google's Git server gives a single file
+            base64.decode(there, here)
+        else:
+            shutil.copyfileobj(there, here, 1 << 20)
     if (got := checksum(part)) != sha256:
         part.unlink()
         raise Missing(f"{url}: its SHA-256 is {got}, sources.toml has {sha256}")

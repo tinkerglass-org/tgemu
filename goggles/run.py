@@ -79,16 +79,17 @@ def flight():
 
 
 # Another UI than ours: a program that makes FOLDER/goggles.json, runs until its standard input ends, and takes what it made with it.
-OTHERS: Any = {name: [sys.executable, ROOT / file] for name, file in (("pattern", "goggles/pattern.py"), ("dji", "dji/serve.py"))}
+PROGRAMS = (("pattern", "goggles/pattern.py"), ("dji", "dji/serve.py"), ("vm", "vm/serve.py"))
+OTHERS: Any = {name: [sys.executable, ROOT / file] for name, file in PROGRAMS}
 
 
 @contextlib.contextmanager
-def another(ui, more=()):
+def another(ui, more=(), seconds=60):
     folder = new_folder(ui)
     program = OTHERS[ui]
     process = child.start([*program, *more, folder], stdin=subprocess.PIPE, cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT)})
     try:
-        Seen.until(lambda: (folder / "goggles.json").exists() or process.poll() is not None, 60, f"{ui} to start")
+        Seen.until(lambda: (folder / "goggles.json").exists() or process.poll() is not None, seconds, f"{ui} to start")
         if process.poll() is not None:
             sys.exit(f"{ui} ended with {process.returncode}")
         machine = Seen(folder)
@@ -112,19 +113,19 @@ def ours():
     return machine
 
 
-def serve(port, install=True, ui="standin", more=()):
+def serve(port, install=True, ui="standin", more=(), seconds=60):
     from goggles import page
 
     if not (BIN / "panel").exists():
         sys.exit("not built: ./tgemu setup camera")
     signal.signal(signal.SIGTERM, signal.default_int_handler)
-    with ours() if ui == "standin" else another(ui, more) as machine:
+    with ours() if ui == "standin" else another(ui, more, seconds) as machine:
         life = Life(machine)
         machine.look()  # from this thread: what a request's thread starts dies with it (chain/child.py)
         if "power" in machine.can:
             threading.Thread(target=life.watch, daemon=True).start()
-        if install and machine.config.get("enter"):
-            life.tg("dev", "push", f"--bundle={machine.config.get('bundle', WHAT)}", "--yes")
+        if install and machine.config.get("enter") and (words := machine.config.get("first", ["dev", "push", f"--bundle={WHAT}", "--yes"])):
+            life.tg(*words)
         print(f"{machine.folder}\nCtrl+C ends them", flush=True)
         if machine.config.get("enter"):
             print("./tgemu goggles tg status    # `tg` for these goggles, and only these", flush=True)

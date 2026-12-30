@@ -1,0 +1,20 @@
+about = "The radio: EdgeTX and the ELRS transmitter. The drone is a stand-in that sends telemetry"
+
+[parts]
+flight = "scripted"
+drone = "schedule"
+receiver = "elrs"
+module = "elrs"
+radio = "edgetx"
+goggles = "home"
+
+[set]
+armed = true
+fix = true
+packet_rate = "500Hz"
+switch_mode = "Wide"
+max_power = "100"
+dynamic = "Off"
+ratio = "1:8"
+distance = 50
+obstacle = 0

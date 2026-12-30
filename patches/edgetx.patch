@@ -1,0 +1,92 @@
+diff --git a/radio/src/targets/simu/CMakeLists.txt b/radio/src/targets/simu/CMakeLists.txt
+index 3c00481..807fedf 100644
+--- a/radio/src/targets/simu/CMakeLists.txt
++++ b/radio/src/targets/simu/CMakeLists.txt
+@@ -187,4 +187,9 @@ if(TARGET SDL2::SDL2)
+   target_link_libraries(simu PUBLIC imgui)
+ endif()
+ 
++# tgemu: the radio without SDL and Qt
++add_executable(tgemu_radio EXCLUDE_FROM_ALL ${SIMU_SRC} no_audio.cpp tgemu_radio.cpp)
++target_compile_options(tgemu_radio PRIVATE ${SIMU_SRC_OPTIONS})
++target_compile_definitions(tgemu_radio PRIVATE SIMU)
++
+ PrintTargetReport("simu/libsimulator")
+diff --git a/radio/src/targets/simu/module_drivers.cpp b/radio/src/targets/simu/module_drivers.cpp
+index 69dd010..0221408 100644
+--- a/radio/src/targets/simu/module_drivers.cpp
++++ b/radio/src/targets/simu/module_drivers.cpp
+@@ -60,6 +60,11 @@ void stop_intmodule_heartbeat() {}
+ 
+ static bool _sport_used = false;
+ 
++// tgemu: the internal module's serial port (tgemu_radio.cpp)
++extern void tgemu_module_send(const uint8_t*, uint32_t);
++extern int tgemu_module_read(uint8_t*, uint32_t);
++static char _tgemu_module;
++
+ static void* init(void* ctx, const etx_serial_init*)
+ {
+   if (ctx == nullptr) {
+@@ -75,6 +80,8 @@ static void* init(void* ctx, const etx_serial_init*)
+     return &_sport_used;
+   }
+ 
++  if (ctx == (void*)&_tgemu_module) return ctx;
++
+   return nullptr;
+ }
+ 
+@@ -84,8 +91,18 @@ static void deinit(void* ctx)
+   _sport_used = false;
+ }
+ 
+-static void sendByte(void*, uint8_t) {}
+-static void sendBuffer(void*, const uint8_t*, uint32_t) {}
++static void sendByte(void* ctx, uint8_t b)
++{
++  if (ctx == &_tgemu_module) tgemu_module_send(&b, 1);
++}
++static void sendBuffer(void* ctx, const uint8_t* d, uint32_t n)
++{
++  if (ctx == &_tgemu_module) tgemu_module_send(d, n);
++}
++static int copyRxBuffer(void* ctx, uint8_t* d, uint32_t n)
++{
++  return ctx == &_tgemu_module ? tgemu_module_read(d, n) : 0;
++}
+ static bool txCompleted(void*) { return true; }
+ static void waitForTxCompleted(void*) {}
+ static int getByte(void*,uint8_t*) { return -1; }
+@@ -101,7 +118,7 @@ const etx_serial_driver_t _fakeSerialDriver = {
+     .getByte = getByte,
+     .getLastByte = nullptr,
+     .getBufferedBytes = nullptr,
+-    .copyRxBuffer = nullptr,
++    .copyRxBuffer = copyRxBuffer,
+     .clearRxBuffer = nullptr,
+     .getBaudrate = nullptr,
+     .setBaudrate = nullptr,
+@@ -140,7 +157,7 @@ const etx_module_port_t _internal_ports[] = {
+     .type = ETX_MOD_TYPE_SERIAL,
+     .dir_flags = ETX_MOD_DIR_TX_RX | ETX_MOD_FULL_DUPLEX,
+     .drv = { .serial = &_fakeSerialDriver },
+-    .hw_def = nullptr,
++    .hw_def = &_tgemu_module,
+   },
+ #else // INTMODULE_USART
+   {
+diff --git a/radio/src/os/async_native.cpp b/radio/src/os/async_native.cpp
+--- a/radio/src/os/async_native.cpp
++++ b/radio/src/os/async_native.cpp
+@@ -27,8 +27,9 @@ bool async_call(async_func_t func, volatile bool* excl_flag, void* param1,
+                 uint32_t param2)
+ {
+   if (excl_flag && *excl_flag) return false;
++  // tgemu: before the call is queued. After it, the function can have cleared the flag already, and it stays set for ever
++  if (excl_flag) *excl_flag = true;
+   timer_queue::instance().pend_function(func, param1, param2);
+-  if (excl_flag) *excl_flag = true;
+   return true;
+ }
+ 

@@ -1,0 +1,26 @@
+manuallyEdited: 1
+semver: 2.12.6
+board: tx15
+calib:
+   LH:
+      mid: 1024
+      spanNeg: 1024
+      spanPos: 1023
+   LV:
+      mid: 1024
+      spanNeg: 1024
+      spanPos: 1023
+   RV:
+      mid: 1024
+      spanNeg: 1024
+      spanPos: 1023
+   RH:
+      mid: 1024
+      spanNeg: 1024
+      spanPos: 1023
+vBatWarn: 74
+internalModule: TYPE_CROSSFIRE
+inactivityTimer: 0
+stickMode: 1
+dontPlayHello: 1
+currModelFilename: "model1.yml"

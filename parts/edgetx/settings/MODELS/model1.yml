@@ -1,0 +1,259 @@
+semver: 2.12.6
+header:
+   name: "tgemu"
+disableThrottleWarning: 1
+disableTelemetryWarning: 1
+mixData:
+ -
+   destCh: 0
+   srcRaw: "Ail"
+   mltpx: ADD
+   weight: 100
+   swtch: "NONE"
+ -
+   destCh: 1
+   srcRaw: "Ele"
+   mltpx: ADD
+   weight: 100
+   swtch: "NONE"
+ -
+   destCh: 2
+   srcRaw: "Thr"
+   mltpx: ADD
+   weight: 100
+   swtch: "NONE"
+ -
+   destCh: 3
+   srcRaw: "Rud"
+   mltpx: ADD
+   weight: 100
+   swtch: "NONE"
+ -
+   destCh: 4
+   srcRaw: "SE"
+   mltpx: ADD
+   weight: 100
+   swtch: "NONE"
+ -
+   destCh: 6
+   srcRaw: "SB"
+   mltpx: ADD
+   weight: 100
+   swtch: "NONE"
+moduleData:
+   0:
+      type: TYPE_CROSSFIRE
+      channelsStart: 0
+      channelsCount: 16
+      failsafeMode: NOT_SET
+telemetrySensors:
+   0:
+      id1:
+         id: 33
+      id2:
+         instance: 0
+      label: "FM"
+      subId: 0
+      type: TYPE_CUSTOM
+      unit: 42
+      prec: 0
+      autoOffset: 0
+      filter: 0
+      logs: 1
+      persistent: 0
+      onlyPositive: 0
+      cfg:
+         param: 0
+   1:
+      id1:
+         id: 20
+      id2:
+         instance: 2
+      label: "RQly"
+      subId: 0
+      type: TYPE_CUSTOM
+      unit: 13
+      prec: 0
+      autoOffset: 0
+      filter: 0
+      logs: 1
+      persistent: 0
+      onlyPositive: 0
+      cfg:
+         custom:
+            ratio: 0
+            offset: 0
+   2:
+      id1:
+         id: 20
+      id2:
+         instance: 0
+      label: "1RSS"
+      subId: 0
+      type: TYPE_CUSTOM
+      unit: 29
+      prec: 0
+      autoOffset: 0
+      filter: 0
+      logs: 1
+      persistent: 0
+      onlyPositive: 0
+      cfg:
+         custom:
+            ratio: 0
+            offset: 0
+   3:
+      id1:
+         id: 2
+      id2:
+         instance: 5
+      label: "Sats"
+      subId: 0
+      type: TYPE_CUSTOM
+      unit: 0
+      prec: 0
+      autoOffset: 0
+      filter: 0
+      logs: 1
+      persistent: 0
+      onlyPositive: 0
+      cfg:
+         custom:
+            ratio: 0
+            offset: 0
+   4:
+      id1:
+         id: 2
+      id2:
+         instance: 2
+      label: "GSpd"
+      subId: 0
+      type: TYPE_CUSTOM
+      unit: 7
+      prec: 1
+      autoOffset: 0
+      filter: 0
+      logs: 1
+      persistent: 0
+      onlyPositive: 0
+      cfg:
+         custom:
+            ratio: 0
+            offset: 0
+   5:
+      id1:
+         id: 2
+      id2:
+         instance: 4
+      label: "GAlt"
+      subId: 0
+      type: TYPE_CUSTOM
+      unit: 9
+      prec: 0
+      autoOffset: 0
+      filter: 0
+      logs: 1
+      persistent: 0
+      onlyPositive: 0
+      cfg:
+         custom:
+            ratio: 0
+            offset: 0
+screenData:
+   0:
+      LayoutId: Layout2x3
+      layoutData:
+         zones:
+            0:
+               widgetName: Value
+               widgetData:
+                  options:
+                     0:
+                        type: Source
+                        value:
+                           source: tele(0)
+                     1:
+                        type: Color
+                        value:
+                           color: COLIDX0
+            1:
+               widgetName: Value
+               widgetData:
+                  options:
+                     0:
+                        type: Source
+                        value:
+                           source: tele(1)
+                     1:
+                        type: Color
+                        value:
+                           color: COLIDX0
+            2:
+               widgetName: Value
+               widgetData:
+                  options:
+                     0:
+                        type: Source
+                        value:
+                           source: tele(2)
+                     1:
+                        type: Color
+                        value:
+                           color: COLIDX0
+            3:
+               widgetName: Value
+               widgetData:
+                  options:
+                     0:
+                        type: Source
+                        value:
+                           source: tele(3)
+                     1:
+                        type: Color
+                        value:
+                           color: COLIDX0
+            4:
+               widgetName: Value
+               widgetData:
+                  options:
+                     0:
+                        type: Source
+                        value:
+                           source: tele(4)
+                     1:
+                        type: Color
+                        value:
+                           color: COLIDX0
+            5:
+               widgetName: Value
+               widgetData:
+                  options:
+                     0:
+                        type: Source
+                        value:
+                           source: tele(5)
+                     1:
+                        type: Color
+                        value:
+                           color: COLIDX0
+         options:
+            0:
+               type: Bool
+               value:
+                  boolValue: 1
+            1:
+               type: Bool
+               value:
+                  boolValue: 0
+            2:
+               type: Bool
+               value:
+                  boolValue: 0
+            3:
+               type: Bool
+               value:
+                  boolValue: 0
+            4:
+               type: Bool
+               value:
+                  boolValue: 0

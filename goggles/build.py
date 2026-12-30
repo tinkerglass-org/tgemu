@@ -32,12 +32,20 @@ def tree(platform, to=PLATFORM, for_goggles=False):
     fetch.copy(platform, to)
     stack = to / "stack.json"
     for name, mod in json.loads(stack.read_text())["mods"].items():
-        if for_goggles or name != "analog":  # ARM code for the goggles' radio: ./tgemu runs it by itself (analog/)
-            fetch.copy(pinned(name, mod["url"], mod["rev"]), to / "mods-external" / name)
+        fetch.copy(pinned(name, mod["url"], mod["rev"]), to / "mods-external" / name)
     stack.unlink()  # else the build fetches the mods by itself
     if not for_goggles:
         shutil.rmtree(to / "mods/analog", ignore_errors=True)
         fetch.patch(to, ROOT / "patches/goggles-x86.patch")
+        analog = to / "mods-external/analog"
+        fetch.patch(analog, ROOT / "patches/analog-x86.patch")
+        # x86: the radio is the made-up air, not a Sparrow2 hook; the viewer, scanner and audience keep the mod's own radio calls.
+        shutil.copy(ROOT / "analog/native/radio_emu.c", analog / "view/radio.c")
+        for name in ("air.c", "air.h", "sender.c", "sender.h", "walls.c", "walls.h", "noise.h"):
+            shutil.copy(ROOT / "analog/native" / name, analog / name)
+        (analog / "camera").mkdir(exist_ok=True)
+        for name in ("field.h", "geo.h", "geo.c", "world.c", "world.h"):
+            shutil.copy(ROOT / "camera" / name, analog / "camera" / name)
     manager = json.loads((to / "package.json").read_text())["packageManager"].partition("+")[0]
     recipes.run("npx", "-y", manager, "install", "--frozen-lockfile", "--reporter=append-only", cwd=to)
     git = ["git", "-C", to, "-c", "user.name=tgemu", "-c", "user.email=tgemu@localhost"]
@@ -159,6 +167,16 @@ def stand_ins():
     for tool in (ROOT / "goggles/system").iterdir():
         shutil.copy(tool, binary / tool.name)
     shutil.copy(ROOT / "goggles/ui/rig.h", SYSTEM / "rig.h")
+    (SYSTEM / "build.prop").write_text(
+        "ro.build.id=PD1A.180720.031\n"
+        "ro.build.display.id=e3t_zv902-userdebug 9 PD1A.180720.031 38460 test-keys\n"
+        "ro.build.version.incremental=38460\n"
+        "ro.build.version.sdk=28\n"
+        "ro.build.version.release=9\n"
+        "ro.product.name=e3t_zv902\n"
+        "ro.product.device=e3t_zv902\n"
+        "ro.product.manufacturer=DJI\n"
+    )
     (binary / "sh").symlink_to("/usr/bin/bash")
     shutil.copy(PLATFORM / "contract/firmware.json", SYSTEM / "firmware.json")
     (SYSTEM / "etc/extern_bitmap").mkdir(parents=True)

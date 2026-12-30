@@ -21,11 +21,13 @@ art = "radio"
 runs = [
   ["EdgeTX", "its simulator target, without a window"],
   ["ExpressLRS transmitter", "its firmware as a Linux program, built by TXSIM"],
+  ["ESP32 bridge", "bridge firmware against parts/board/sim.c"],
 ]
 imitated = [
   ["Sticks and switches", "chain/pilot.py sets their voltages"],
   ["Screen, keys, touch", "the page shows the screen and sends the keys"],
   ["Module's serial port", "a TCP socket (patches/edgetx.patch)"],
+  ["USB and board Wi-Fi", "E S packets and UDP datagrams through chain/wires.py"],
   ["Battery, sound", "a fixed voltage; no sound"],
 ]
 
@@ -35,9 +37,10 @@ art = "goggles"
 runs = [
   ["TinkerGlass and its mods", "compiled for x86, in Linux namespaces"],
   ["DJI's menus (optional)", "in qemu, from the firmware of your goggles"],
+  ["DJI's services (optional)", "config store, system, ar_home and charger in qemu"],
 ]
 imitated = [
-  ["DJI's menus and OSD", "goggles/ui draws a few simple ones"],
+  ["DJI's menus and OSD", "goggles/ui draws a few simple ones; dji/ runs DJI's own"],
   ["Android start-up", "goggles/init.py"],
   ["Flash, power cuts", "goggles/flash.c forgets what was not synced"],
   ["Wi-Fi card", "goggles/ui/wifi_card.c"],

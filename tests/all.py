@@ -26,14 +26,19 @@ class Task:
 # what each test needs besides the scenario checks: setup's names
 NEEDS = {
     "analog": ("camera", "analog"),
+    "analog_goggles": ("goggles", "analog"),
+    "analog_iq": ("camera", "analog"),
     "apps_network": ("apps",),
     "apps_pcdisplay": ("apps",),
     "apps_screencast": ("apps",),
     "betaflight": ("betaflight",),
     "betaflight_late": ("betaflight",),
+    "board": ("board",),
     "camera": ("camera",),
     "flight": ("betaflight",),
+    "perf": ("goggles",),
     "radio": ("edgetx", "elrs"),
+    "validate": ("goggles",),
 }
 
 

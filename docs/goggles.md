@@ -20,8 +20,33 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 |---|---|
 | Runs | TinkerGlass (launcher, console, hub) and its mods, compiled for a PC from the same sources |
 | Imitated | DJI's UI, start-up, screen, buttons, head sensor, flash |
-| Changed | the few lines in `patches/goggles-x86.patch` |
-| Not there | the Analog mod's picture (try `./tgemu run analog`), DJI's video link |
+| Changed | the few lines in `patches/goggles-x86.patch` and `patches/analog-x86.patch` |
+| Not there | DJI's video link; the Analog mod's radio is a recording or the made-up 5.8 GHz air (`./tgemu goggles analog FILE.iqp`, `--air`) |
+
+## Performance
+
+```sh
+./tgemu goggles perf                  # CPU, memory and picture updates of every process, for 8 s
+./tgemu goggles perf --open network --seconds 15
+./tgemu goggles perf --save base.json --budget budget.json   # exit code 1 over budget
+./tgemu goggles validate FOLDER --budget budget.json         # build, install, settings, page, perf, stop/start
+./tgemu goggles analog FILE.iqp --seconds 4 --snap out.jpg    # Analog mod menu, channel list and viewer on a recording
+./tgemu goggles analog --air --search --audience               # the Analog mod's radio path on the made-up air
+```
+
+`perf` samples the processes of one emulated pair of goggles from outside and groups them by the mod or platform part. It
+reports CPU time as a share of one core, the most memory, threads and open files that a part's processes had together (shared
+memory counts in each), the picture updates a second, and the time from a button to the next picture, which says nothing while the
+picture moves by itself. The same `dd | sha256sum` benchmark on the emulated goggles and on a real Goggles 3
+(0.26 s of CPU time, firmware 01.00.1600, 2026-12-30) turns the computer's CPU time into an estimate of the goggles' seconds
+(`goggles_cpu_scale`). The budget JSON can limit `cpu_percent` (of the goggles, by that estimate), `rss_kb`, `updates_per_s`
+(at least), `key_ms` (at most), and per part under `parts` (`required`: false when a mod need not run). A limit on something that was
+not measured, or that has another name, fails too.
+
+Limits: the estimate is one CPU-bound integer benchmark, not each mod's NEON code; an x86 PC's cache, memory and scheduling
+are its own. Analog's `--air` mode also counts the simulated transmitter and air in its CPU; a capture replay measures the
+decoder alone. The emulator does not model heat or battery life, and the memory limit is not the goggles' 450 MB unless
+a case sets it (see `goggles/cases.py`).
 
 ## Faults
 

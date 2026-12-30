@@ -23,19 +23,22 @@ def shims(clang):
     shutil.rmtree(SHIMS, ignore_errors=True)
     SHIMS.mkdir(parents=True)
     for file in sorted((ROOT / "dji/shim").glob("*.c")):
-        recipes.run(clang, "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-o", SHIMS / f"{file.stem}.so", file)
+        recipes.run(clang, "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-o", SHIMS / f"{file.stem}.so", file, "-lm")
 
 
 def launcher(clang):
-    """dji/wrapper.c. Static: in a dynamic one the platform's loader would start every module, and once more in the UI after it."""
-    out = HERE / "launcher"
-    recipes.run(clang, "-Os", "-s", "-static", "-Wall", "-Wextra", "-o", out, ROOT / "dji/wrapper.c")
-    data = bytearray(out.read_bytes())
-    at, (size, count) = struct.unpack_from("<Q", data, 0x20)[0], struct.unpack_from("<HH", data, 0x36)
-    for header in range(at, at + size * count, size):
-        if struct.unpack_from("<I", data, header)[0] == PT_TLS:
-            struct.pack_into("<Q", data, header + 0x30, 64)  # Android wants this alignment, lld gives 8 to a program without such variables
-    out.write_bytes(data)
+    """dji/wrapper.c and dji/services.c. Static: in a dynamic one the platform's loader would start every module, and once more
+    in the UI after it."""
+    for name, file in (("launcher", "dji/wrapper.c"), ("services", "dji/services.c")):
+        out = HERE / name
+        recipes.run(clang, "-Os", "-s", "-static", "-Wall", "-Wextra", "-o", out, ROOT / file)
+        data = bytearray(out.read_bytes())
+        at, (size, count) = struct.unpack_from("<Q", data, 0x20)[0], struct.unpack_from("<HH", data, 0x36)
+        for header in range(at, at + size * count, size):
+            if struct.unpack_from("<I", data, header)[0] == PT_TLS:
+                # Android wants this alignment, lld gives 8 to a program without such variables
+                struct.pack_into("<Q", data, header + 0x30, 64)
+        out.write_bytes(data)
 
 
 def build():
@@ -45,6 +48,10 @@ def build():
     launcher(clang)
     recipes.run("cc", "-O2", "-Wall", "-Wextra", ROOT / "dji/video.c", "-ljpeg", "-o", HERE / "video")
     tree(source("platform"), PLATFORM, for_goggles=True)
+    for name in ("homehud", "txscreen"):
+        mod = source(name)
+        if mod.there:
+            fetch.copy(mod, PLATFORM / "mods-external" / name)
     env = {**os.environ, "ANDROID_NDK_HOME": str(ndk), "TG_VERSION_SUFFIX": "dji", "NODE_COMPILE_CACHE": str(HERE / "node-cache")}
     recipes.run("node", "bin/tg.js", "dev", "build", "--experimental", cwd=PLATFORM, env=env)
     (bundle,) = (PLATFORM / "out").glob("tinkerglass-*dji.zip")

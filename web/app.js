@@ -7,8 +7,8 @@ import * as stored from "./stored.js";
 import { clock, drawTimeline } from "./timeline.js";
 import { tap } from "./touch.js";
 
-const DEVICES = { drone: ["drone", "receiver", "flight", "camera"], radio: ["radio", "module"], goggles: ["goggles"] };
-const LINKS = { uart: "Serial", air: "ELRS", bay: "Module bay", wifi: "Wi-Fi" };
+const DEVICES = { drone: ["drone", "receiver", "flight", "camera"], radio: ["radio", "module", "board"], goggles: ["goggles"] };
+const LINKS = { uart: "Serial", air: "ELRS", bay: "Module bay", usb: "USB", wifi: "Wi-Fi" };
 const KINDS = { real: "real software", recorded: "recorded" };
 const KEEP = 25,
   PATH = 90;

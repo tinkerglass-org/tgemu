@@ -6,18 +6,21 @@ It can be in the air, or a stored one, whose pictures are drawn again.
 
 import contextlib
 import json
+import math
+import os
 import struct
 import subprocess
 import sys
 import threading
 import time
 
-from chain import child, panel, stored
+from chain import child, crsf, field, panel, stored
 from chain.paths import RUNS
 from chain.run import answers
 from dji.build import HERE
 
 PORT = 14550
+TELEMETRY = struct.Struct("<4d5f3i")  # dji/shim/telemetry.c: lat lon home_lat home_lon yaw alt speed course home_alt armed home_valid sats
 SEND = f"""
 import fcntl, socket, struct, sys
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -47,12 +50,90 @@ def told(line):
     return (e.get("t", 0.0), e["data"]) if e.get("hop") == "wifi" and e.get("way") == "down" and e.get("data") else None
 
 
+def home_of(folder):
+    """The flight's home point from its first truth line, else the made-up field's home."""
+    with open(folder / "log.jsonl") as log:
+        for line in log:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("ev") == "truth" and e.get("home"):
+                return float(e["home"][0]), float(e["home"][1])
+            if e.get("t", 0.0) > 2.0:
+                break
+    return float(field.HOME[0]), float(field.HOME[1])
+
+
 class Feed:
     def __init__(self, folder, sandbox):
         self.folder, self.sandbox, self.ended = folder, sandbox, threading.Event()
         self.flying = answers(folder / "ctl.sock")
         self.began = time.monotonic()  # of a stored flight here
         self.programs = []
+        home = home_of(folder)
+        self.state = {
+            "lat": 0.0,
+            "lon": 0.0,
+            "home_lat": home[0],
+            "home_lon": home[1],
+            "yaw": 0.0,
+            "alt": 0.0,
+            "speed": 0.0,
+            "course": 0.0,
+            "home_alt": 0.0,
+            "armed": 0,
+            "home_valid": 0,
+            "sats": 0,
+        }
+        self.wrote = 0.0
+
+    def telemetry(self, data):
+        """Updates the OSD state from one CRSF frame and writes it for dji/shim/telemetry.c."""
+        raw = bytes.fromhex(data)
+        if not crsf.is_frame(raw):
+            return
+        kind = raw[2]
+        if kind == crsf.GPS:
+            one = crsf.position(raw)
+            if one["lat"] != 0.0 or one["lon"] != 0.0:
+                self.state |= {k: one[k] for k in ("lat", "lon", "alt", "speed", "course", "sats")}
+                if one["sats"] >= 4:  # the flight controller keeps its home when satellites are lost later
+                    if not self.state["home_valid"]:
+                        self.state["home_alt"] = one["alt"]
+                    self.state["home_valid"] = 1
+        elif kind == crsf.ATTITUDE:
+            _, _, yaw = crsf.attitude(raw)
+            self.state["yaw"] = math.degrees(yaw)
+        elif kind == crsf.MODE:
+            mode = crsf.text(raw)
+            self.state["armed"] = int(mode == "!FS!" or not mode.endswith(("*", "!", "?")))
+        else:
+            return
+        now = time.monotonic()
+        if now - self.wrote < 0.04:
+            return
+        self.wrote = now
+        s = self.state
+        target = self.sandbox.tmp / "telemetry"
+        part = self.sandbox.tmp / "telemetry.tmp"
+        part.write_bytes(
+            TELEMETRY.pack(
+                s["lat"],
+                s["lon"],
+                s["home_lat"],
+                s["home_lon"],
+                s["yaw"],
+                s["alt"],
+                s["speed"],
+                s["course"],
+                s["home_alt"],
+                s["armed"],
+                s["home_valid"],
+                s["sats"],
+            )
+        )
+        os.replace(part, target)
 
     def start(self):
         self.run(self.live if self.flying else self.again, [HERE / "video", self.sandbox.tmp / "video.bgra"])
@@ -125,6 +206,7 @@ class Feed:
                 if one := told(line):
                     if not self.flying:
                         self.ended.wait(max(0, self.began + one[0] - time.monotonic()))
+                    self.telemetry(one[1])
                     yield one[1].encode() + b"\n"
 
     def end(self):
@@ -134,3 +216,5 @@ class Feed:
             program.wait()
             with contextlib.suppress(BrokenPipeError):
                 program.stdin.close()
+        with contextlib.suppress(OSError):
+            (self.sandbox.tmp / "telemetry").unlink()

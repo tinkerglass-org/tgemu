@@ -98,6 +98,7 @@ static struct {
     radio_stats_t st;
     air_conf conf;
     int channel;
+    char capture[400]; /* an .iqp recording instead of the air, replayed by view/view.c */
     time_t read;
 } Q_ = { .mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER };
 
@@ -114,6 +115,7 @@ static void words_read(void) {
         if (!v) continue;
         *v++ = 0, v[strcspn(v, "\n")] = 0;
         if (!strcmp(line, "channel")) Q_.channel = atoi(v);
+        else if (!strcmp(line, "capture")) snprintf(Q_.capture, sizeof Q_.capture, "%s", v);
         else if (air_word(&c, line, v)) fprintf(stderr, "air: no setting %s\n", line);
     }
     if (f) fclose(f);
@@ -315,6 +317,10 @@ int main(int argc, char **argv) {
     Q_.channel = 5695;
     words_read();
     air_init(&Q_.conf, place, look, NULL);
+    if (Q_.capture[0]) {
+        char *args[] = { argv[0], "-r", Q_.capture, "-n", "R2", "-s", "analog/analog.status", NULL };
+        return view_main(7, args);
+    }
     char mhz[16];
     snprintf(mhz, sizeof mhz, "%d", Q_.channel);
     char *args[] = { argv[0], "-f", mhz, "-n", "R2", "-s", "analog/analog.status", NULL };

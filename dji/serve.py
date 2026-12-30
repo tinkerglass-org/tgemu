@@ -40,7 +40,7 @@ def serve(chosen):
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # a Ctrl+C is for all: who started this ends it
     threading.Thread(target=lambda: (sys.stdin.read(), ended.set()), daemon=True).start()
     folder = flight(chosen.flight)
-    sandbox = Sandbox(chosen.folder, chosen.aircraft, chosen.fresh)
+    sandbox = Sandbox(chosen.folder, chosen.aircraft, chosen.fresh, linked=bool(folder))
     feed = Feed(folder, sandbox) if folder else None
     try:
         sandbox.start()

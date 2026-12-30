@@ -60,6 +60,18 @@ commit = "304ff018c93c9aaf6b836a50a16caaed910443ed"
 licence = "AGPL-3.0"
 why = "the Analog mod's decoder"
 
+# Home HUD is a local mod: local.toml names its checkout, and DJI's emulator installs it when present.
+[source.homehud]
+url = ""
+licence = "AGPL-3.0-or-later"
+why = "the Home HUD mod's native OSD/home hook, to test in DJI's own UI"
+
+# Radio Screen is a local mod: local.toml names its checkout, and the bundle stages it when present.
+[source.txscreen]
+url = ""
+licence = "AGPL-3.0-or-later"
+why = "the Radio Screen mod for the TX15 screen bridge, staged with the other mods when local.toml names it"
+
 # ---- the radio ----
 
 [source.edgetx]
@@ -68,6 +80,19 @@ commit = "d218bfefc2f8ab84aba8577e58529126fe724fa5"
 version = "2.12.6"
 licence = "GPL-2.0"
 why = "EdgeTX, for the RadioMaster TX15"
+
+# Not published yet: local.toml names its checkout. The board scenarios were last run with its commit adc3e30d1aead95a3ccc5daa54d89c57d011822e.
+[source.board]
+url = ""
+licence = "AGPL-3.0-or-later"
+why = "the ESP32 bridge's own firmware between the TX15's USB port and the goggles' Wi-Fi"
+
+[source.mbedtls]
+url = "https://github.com/Mbed-TLS/mbedtls"
+commit = "d934b47669d1cc60c72caecae2ae2a45aea70c79"
+version = "3.6.5"
+licence = "Apache-2.0 OR GPL-2.0-or-later"
+why = "SHA-256 for the ESP32 bridge firmware"
 
 # ---- tools: archives that are checked by their SHA-256 ----
 

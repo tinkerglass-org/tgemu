@@ -7,8 +7,15 @@ import statistics
 from typing import Any
 
 DRONE = {"position", "attitude", "mode", "battery", "height", "climb", "pressure", "gps time"}
-# (part, link in, link out)
-THROUGH = (("receiver", "uart", "air"), ("module", "air", "bay"))
+# Before the relay every type travels. After it only these do.
+RELAYED = DRONE - {"climb", "pressure", "gps time"}
+# (part, link in, link out, what it has to pass on)
+THROUGH = (
+    ("receiver", "uart", "air", DRONE),
+    ("module", "air", "bay", DRONE),
+    ("radio", "bay", "usb", RELAYED),
+    ("board", "usb", "wifi", RELAYED),
+)
 WINDOW = 3.0
 AGAIN = 4.0  # the same bytes twice within this time: nobody can tell which one arrived
 
@@ -142,20 +149,26 @@ class Chain:
         settled = now - max(self.since["receiver"], self.since["module"]) > 4
         return {**out, "state": "cut" if live and fed and settled and bay["state"] != "cut" else "idle"}
 
-    def silent(self, name, near, far, now, wires):
+    def silent(self, name, near, far, types, now, wires):
         """A part that gets frames and hands nothing on."""
-        if self.parts[name] != "on" or now - self.since[name] < 3 or wires[near]["state"] not in ("flowing", "late"):
+        if self.parts.get(name) != "on" or now - self.since[name] < 3 or wires[near]["state"] not in ("flowing", "late"):
             return False
-        came = [f for f in self.recent(near, now, DRONE) if not f[2] and f[0] > self.since[name]]
-        return len(came) >= 3 and not self.recent(far, now, DRONE)
+        came = [f for f in self.recent(near, now, types) if not f[2] and f[0] > self.since[name]]
+        return len(came) >= 3 and not self.recent(far, now, types)
 
     def look(self, now):
         wires = {name: self.wire(name, now) for name in self.hops if name != "air" or not self.config["air_inside"]}
         if self.config["air_inside"]:
             wires["air"] = self.air_inside(now, wires["uart"], wires["bay"])
         parts = {name: {"state": state} for name, state in self.parts.items()}
-        for name, near, far in THROUGH:
-            if not ("air" in (near, far) and self.config["air_inside"]) and self.silent(name, near, far, now, wires):
+        for name, near, far, types in THROUGH:
+            if (
+                name in parts
+                and near in wires
+                and far in wires
+                and not ("air" in (near, far) and self.config["air_inside"])
+                and self.silent(name, near, far, types, now, wires)
+            ):
                 parts[name]["state"] = "silent"
         for name, hop in self.hops.items():
             wires[name]["on"] = hop["set"]["on"]

@@ -9,10 +9,14 @@ for a; do
       pc=1
       args+=(--target=x86_64-linux-gnu -D_GNU_SOURCE -D__ANDROID__ -D__ANDROID_API__=28 -isystem "$here/include")
       ;;
-    -mcpu=cortex-a55 | -march=armv8*) ;;
+    -mcpu=cortex-a55 | -march=armv8* | -mtune=cortex-a55) ;;
     -c | -E | --version)
       link=
       args+=("$a")
+      ;;
+    */mods-external/analog/air.c | */mods-external/analog/sender.c | */mods-external/analog/walls.c)
+      # the made-up air, which is not the mod's: as analog/CMakeLists.txt builds it, or it falls behind real time
+      args+=(-march=native -ffast-math -Wno-unused-function "$a")
       ;;
     *) args+=("$a") ;;
   esac

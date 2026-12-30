@@ -4,6 +4,7 @@
  * Classes and functions have the names that the platform and the mods look for. Their looks and words are ours, and no reading is made up: where
  * DJI's OSD has a value there is only the word for it.
  */
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -55,6 +56,7 @@ GROUP(DuThemedControlsMainMenu);
 GROUP(DuBitmapExternBitmap);
 CLASS(DuPowerManagementIdleManager, NULL, NULL, view);
 CLASS(DuOSDCommonStatus, NULL, NULL, view);
+CLASS(MxBindableMenuItemIndexedImageValue, NULL, NULL, view);
 
 static view *home, *aids, *drawer, *notes, *capsule, *toast, *dialogs, *menu, *canvas_view, *mode;
 static int64_t now;
@@ -255,19 +257,73 @@ typedef struct {
 } action; /* 4: object, 5: function, 6: the line under it */
 typedef struct {
     unsigned long slot[32];
-} item; /* 4: action, 5: picture, 16: name, 17: the line under it */
+} item; /* 0: action, 5: picture, 16: name, 17: the line under it, 18: type (0x17 aircraft), 20: selected */
 typedef struct {
     void **is;
     const item *items;
     int n;
 } source;
 enum { ROWS = 40, ROW_H = 116, SHOWN = 7 };
+
+/* The Analog mod's stock menu hook (aircraft_switch.c) expects the class vtable and its GOT slots at fixed offsets from the
+ * vtable: set_got 179072, commit_got 179112, box_got 108008 (contract.json "stock_menu"). A page-aligned object holds them so
+ * that the mprotect it does on the slots does not touch anything else. */
+#define STOCK_SET_GOT    179072u
+#define STOCK_COMMIT_GOT 179112u
+#define STOCK_BOX_GOT    108008u
+typedef struct {
+    vmt v;
+    unsigned char rest[0x2C000 - sizeof(vmt)];
+} aircraft_source_vmt;
+EXPORT aircraft_source_vmt __vmt_DuStatusMenuUavSwitchItemMenuDataSource __attribute__((aligned(4096)));
+typedef struct {
+    void *obj, *fn;
+} ew_slot;
+EXPORT void EwPostSignal(ew_slot slot, void *sender) {
+    if (slot.fn) ((void (*)(void *, void *))slot.fn)(slot.obj, sender);
+}
+EXPORT void *MxBindableMenuItemData_CreateCopy(const void *tile) {
+    item *copy = calloc(1, sizeof *copy);
+    if (copy) memcpy(copy, tile, sizeof *copy);
+    return copy;
+}
+EXPORT void MxBindableMenuItemIndexedImageValue_OnSetValueRef(void *value, void *ref) {
+    (void)value;
+    (void)ref;
+}
+EXPORT void DuStatusMenuUavSwitchDataSource_DismissCurrentMenu(void *self, void *sender);
+EXPORT int DuStatusMenuUavSwitchItemMenuDataSource_Size(void *self);
+EXPORT void *DuStatusMenuUavSwitchItemMenuDataSource_At(void *self, int i);
+EXPORT void DuStatusMenuUavSwitchDataSource_OnSetToSetUavType(void *self, int i);
+static source craft_source;
+static void menu_back(void);
+static void craft_list(void);
+static void craft_pick(void *which);
 static struct {
     const void *name, *sub;
     bitmap *icon;
     const action *does;
     int marked;
 } row[ROWS];
+static item craft_item[13];
+static action craft_does[13];
+static action craft_extra;
+static int loading_index;
+static const void *loading_source;
+static void aircraft_source_setup(void) {
+    vmt *v = &__vmt_DuStatusMenuUavSwitchItemMenuDataSource.v;
+    v->name = "DuStatusMenuUavSwitchItemMenuDataSource";
+    void *size_fn = dlsym(RTLD_DEFAULT, "DuStatusMenuUavSwitchItemMenuDataSource_Size");
+    void *at_fn = dlsym(RTLD_DEFAULT, "DuStatusMenuUavSwitchItemMenuDataSource_At");
+    void *set_fn = dlsym(RTLD_DEFAULT, "DuStatusMenuUavSwitchDataSource_OnSetToSetUavType");
+    v->more[7] = size_fn ? size_fn : (void *)DuStatusMenuUavSwitchItemMenuDataSource_Size;
+    v->more[8] = at_fn ? at_fn : (void *)DuStatusMenuUavSwitchItemMenuDataSource_At;
+    *(void **)((char *)v + STOCK_SET_GOT) = set_fn ? set_fn : (void *)DuStatusMenuUavSwitchDataSource_OnSetToSetUavType;
+    craft_source.is = (void **)v;
+    craft_source.items = NULL;
+    craft_source.n = 0;
+}
+__attribute__((constructor)) static void aircraft_source_ctor(void) { aircraft_source_setup(); }
 static int rows, chosen, first;
 static const char *title;
 static bitmap *plain_icon;
@@ -305,8 +361,15 @@ EXPORT void MxBindableAbstractMenu_AddItemFromData(void *self, void *data) {
     (void)self;
     if (rows == ROWS) return;
     const item *d = data;
+    const action *does = (const action *)d->slot[0];
+    if (loading_source == &craft_source && !(d >= craft_item && d < craft_item + 13)) {
+        /* A row another mod added from a copy of a stock tile (Analog's ANALOG): the row's index is its own. */
+        craft_extra.slot[4] = (unsigned long)loading_index;
+        craft_extra.slot[5] = (unsigned long)craft_pick;
+        does = &craft_extra;
+    }
     row[rows].name = (void *)d->slot[16], row[rows].sub = (void *)d->slot[17], row[rows].icon = (void *)d->slot[5];
-    row[rows].does = (void *)d->slot[4], row[rows++].marked = d->slot[20] == 1;
+    row[rows].does = does, row[rows++].marked = d->slot[20] == 1;
 }
 EXPORT void CoreVerticalList_OnSetNoOfItems(void *self, int n) {
     (void)self;
@@ -323,7 +386,14 @@ EXPORT void MxBindableAbstractMenu_Reload(void *self) {
     int (*count)(void *) = (int (*)(void *))is[11];
     void *(*get)(void *, int) = (void *(*)(void *, int))is[12];
     rows = 0;
-    for (int i = 0, n = count(data); i < n; i++) MxBindableAbstractMenu_AddItemFromData(self, get(data, i));
+    loading_source = data;
+    for (int i = 0, n = count(data); i < n; i++) {
+        void *item = get(data, i);
+        if (!item) continue;
+        loading_index = i;
+        MxBindableAbstractMenu_AddItemFromData(self, item);
+    }
+    loading_source = NULL;
     CoreVerticalList_OnSetNoOfItems(self, 0);
     MxBindableAbstractMenu_Postreload(self);
 }
@@ -343,6 +413,13 @@ static void menu_open(source *s, const vmt *is, const char *name) {
     if (depth == 8) return;
     below[depth].from = s, below[depth].is = is, below[depth++].title = name;
     menu_show(s, is, name, 0);
+}
+static void menu_close_all(void) {
+    if (!depth) return;
+    depth = 0;
+    CoreGroup_OnSetVisible(menu, 0);
+    CoreGroup_OnSetVisible(aids, 1);
+    root->focus = home;
 }
 static void menu_back(void) {
     if (--depth > 0) {
@@ -368,8 +445,6 @@ EXPORT void *DuStatusMenugUavSwitchDataSource;
 static aircraft *fleet(void) { return EwGetAutoObject(&DuStatusMenugUavSwitchDataSource, &__vmt_DuStatusMenuUavSwitchDataSource); }
 EXPORT int DuStatusMenuUavSwitchDataSource_OnGetToSetUavType(void *self) { return ((aircraft *)self)->chosen; }
 EXPORT void DuStatusMenuUavSwitchDataSource_OnSetToSetUavType(void *self, int i) { ((aircraft *)self)->chosen = i; }
-static item craft_item[13];
-static action craft_does[13];
 EXPORT int DuStatusMenuUavSwitchItemMenuDataSource_Size(void *self) {
     (void)self;
     return fleet()->length;
@@ -378,24 +453,24 @@ EXPORT void *DuStatusMenuUavSwitchItemMenuDataSource_At(void *self, int i) {
     (void)self;
     return i >= 0 && i < fleet()->length ? &craft_item[i] : NULL;
 }
-static void craft_list(void);
+EXPORT void DuStatusMenuUavSwitchDataSource_DismissCurrentMenu(void *self, void *sender) {
+    (void)self;
+    (void)sender;
+    menu_close_all();
+}
+static void craft_set(int i) {
+    void (*set)(void *, int) = *(void (**)(void *, int))((char *)&__vmt_DuStatusMenuUavSwitchItemMenuDataSource + STOCK_SET_GOT);
+    if (set) set(fleet(), i);
+}
 static void craft_pick(void *which) {
-    DuStatusMenuUavSwitchDataSource_OnSetToSetUavType(fleet(), (int)(long)which);
-    menu_back();
-    craft_list();
-}
-static void craft_list(void) { /* the radio group leaves out a row that is NULL */
-    static item kept[ROWS];
-    static source s = { source_class, kept, 0 };
-    s.n = 0;
-    for (int i = 0, n = DuStatusMenuUavSwitchItemMenuDataSource_Size(&s); i < n && s.n < ROWS; i++) {
-        const item *one = DuStatusMenuUavSwitchItemMenuDataSource_At(&s, i);
-        if (!one) continue;
-        kept[s.n] = *one;
-        kept[s.n++].slot[20] = i == DuStatusMenuUavSwitchDataSource_OnGetToSetUavType(fleet());
+    const int i = (int)(long)which;
+    craft_set(i);
+    if (DuStatusMenuUavSwitchDataSource_OnGetToSetUavType(fleet()) == i) {
+        menu_back();
+        craft_list();
     }
-    menu_open(&s, &__vmt_DuStatusMenu, "Aircraft");
 }
+static void craft_list(void) { menu_open(&craft_source, &__vmt_DuStatusMenu, "Aircraft"); }
 static void fleet_make(void) {
     static const int TYPE[] = { 152, 159, 182, 158, 289, 124, 140, 141, 120, 126 };
     aircraft *a = fleet();
@@ -405,7 +480,9 @@ static void fleet_make(void) {
         snprintf(name, sizeof name, "Aircraft type %d", TYPE[i]);
         a->table[i] = TYPE[i];
         craft_does[i].slot[4] = (unsigned long)i, craft_does[i].slot[5] = (unsigned long)craft_pick;
-        craft_item[i].slot[4] = (unsigned long)&craft_does[i], craft_item[i].slot[16] = (unsigned long)EwNewStringAnsi(name);
+        craft_item[i].slot[0] = (unsigned long)&craft_does[i];
+        craft_item[i].slot[16] = (unsigned long)EwNewStringAnsi(name);
+        craft_item[i].slot[18] = 0x17; /* TILE_TYPE_UAV_SWITCH */
     }
 }
 
@@ -424,8 +501,8 @@ static void open_more(void *none) {
 static void nothing(void *none) { (void)none; }
 static void add(source *s, item *items, action *acts, const char *name, const char *sub, void (*does)(void *), bitmap *icon) {
     const int i = s->n++;
-    acts[i].slot[5] = (unsigned long)does;
-    items[i].slot[4] = (unsigned long)&acts[i], items[i].slot[5] = (unsigned long)icon;
+    acts[i].slot[4] = (unsigned long)i, acts[i].slot[5] = (unsigned long)does;
+    items[i].slot[0] = (unsigned long)&acts[i], items[i].slot[5] = (unsigned long)icon;
     items[i].slot[16] = (unsigned long)EwNewStringAnsi(name), items[i].slot[17] = sub ? (unsigned long)EwNewStringAnsi(sub) : 0;
 }
 

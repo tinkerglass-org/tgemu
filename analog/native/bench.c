@@ -395,7 +395,7 @@ int main(int argc, char **argv) {
         B.cost[0] += c1 - c0, B.cost[1] += now_us() - c1;
         r.pos += r.u.h.n;
     }
-    fprintf(stderr, "%.1f s of air %.2f, decoder and picture %.2f\n", B.now, B.cost[0] / 1e6, B.cost[1] / 1e6);
+    fprintf(stderr, "%.3f s of air %.2f, decoder and picture %.2f\n", B.now, B.cost[0] / 1e6, B.cost[1] / 1e6);
     if (B.iq) fclose(B.iq);
     if (B.keep) fclose(B.keep);
     fclose(B.rows);

@@ -152,30 +152,35 @@ static inline uint32_t over(uint32_t c, uint32_t under) {
     return c + (((rb + (rb >> 8 & 0xff00ff)) >> 8 & 0xff00ff) | ((g + (g >> 8)) & 0xff00));
 }
 static void lay(uint32_t *to, const rig_plane *p) {
-    if (p->w != W || p->h != H || p->stride < W) return;
-    const uint8_t *b = buffer(p->buffer, p->nv12 ? (size_t)p->chroma + (size_t)p->stride * H / 2 : (size_t)p->stride * H);
+    if (!p->w || !p->h || p->stride < p->w) return;
+    const int x0 = p->x < 0 ? -p->x : 0, y0 = p->y < 0 ? -p->y : 0;
+    const int x1 = p->x + (int)p->w > W ? W - p->x : (int)p->w;
+    const int y1 = p->y + (int)p->h > H ? H - p->y : (int)p->h;
+    if (x0 >= x1 || y0 >= y1) return;
+    const size_t need = p->nv12 ? (size_t)p->chroma + (size_t)p->stride * ((p->h + 1) / 2) : (size_t)p->stride * p->h;
+    const uint8_t *b = buffer(p->buffer, need);
     if (!b) return;
     const uint32_t alpha = p->global ? p->alpha & 255 : 255;
-#pragma GCC ivdep
-    for (int y = 0; y < H; y++) {
-        uint32_t *o = to + (size_t)y * W;
+    for (int y = y0; y < y1; y++) {
+        uint32_t *o = to + (size_t)(y + p->y) * W;
         if (!p->nv12) {
             const uint32_t *s = (const uint32_t *)(const void *)(b + (size_t)y * p->stride);
             if (!p->global)
-                for (int x = 0; x < W; x++) o[x] = over(s[x], o[x]);
+                for (int x = x0; x < x1; x++) o[x + p->x] = over(s[x], o[x + p->x]);
             else
-                for (int x = 0; x < W; x++) { /* the whole layer at that alpha, its transparent pixels too, as the VOP does */
+                for (int x = x0; x < x1; x++) { /* the whole layer at that alpha, its transparent pixels too, as the VOP does */
                     const uint32_t c = s[x] & 0xffffff;
-                    o[x] = over((((c & 0xff00ff) * alpha >> 8) & 0xff00ff) | (((c & 0xff00) * alpha >> 8) & 0xff00) | alpha << 24, o[x]);
+                    o[x + p->x] = over((((c & 0xff00ff) * alpha >> 8) & 0xff00ff) | (((c & 0xff00) * alpha >> 8) & 0xff00) | alpha << 24,
+                                       o[x + p->x]);
                 }
             continue;
         }
         const uint8_t *l = b + (size_t)y * p->stride, *uv = b + p->chroma + (size_t)(y / 2) * p->stride;
-        for (int x = 0; x < W; x++) {
+        for (int x = x0; x < x1; x++) {
             const int c = 298 * (l[x] - 16) + 128, u = uv[x & ~1] - 128, v = uv[x | 1] - 128;
             int r = (c + 459 * v) >> 8, g = (c - 55 * u - 136 * v) >> 8, bl = (c + 541 * u) >> 8;
             r = r < 0 ? 0 : r > 255 ? 255 : r, g = g < 0 ? 0 : g > 255 ? 255 : g, bl = bl < 0 ? 0 : bl > 255 ? 255 : bl;
-            o[x] = 0xff000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
+            o[x + p->x] = 0xff000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
         }
     }
 }

@@ -75,6 +75,24 @@ kind = "real"
 needs = ["edgetx"]
 controls = ["ratio"]
 
+[radio.relay]
+name = "Radio relay"
+run = "radio_relay.py"
+kind = "stand-in"
+controls = ["ratio"]
+
+[board.esp32]
+name = "ESP32 board"
+run = "board_esp32.py"
+kind = "real"
+needs = ["board"]
+controls = ["hotspot"]
+
+[board.forward]
+name = "Board relay"
+run = "board_forward.py"
+kind = "stand-in"
+
 [goggles.home]
 name = "Goggles"
 run = "goggles_home.py"

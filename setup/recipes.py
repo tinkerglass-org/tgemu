@@ -130,6 +130,55 @@ def replay():
     run("make", "-j", JOBS, "obj/blackbox_decode", cwd=fetch.copy(source("blackbox"), BUILD / "blackbox-tools"))
 
 
+def board():
+    """The ESP32 bridge firmware's own sources against parts/board/sim.c, with mbedtls built for the PC."""
+    where = BUILD / "board"
+    crypto = where / "mbedtls"
+    env = in_venv()
+    mbed = source("mbedtls")
+    mbed_src = fetch.copy(mbed, where / "mbedtls-src")
+    fetch.submodules(mbed, mbed_src)
+    run(
+        "cmake",
+        "-S",
+        mbed_src,
+        "-B",
+        crypto,
+        "-G",
+        "Ninja",
+        "-DENABLE_PROGRAMS=OFF",
+        "-DENABLE_TESTING=OFF",
+        "-DUSE_SHARED_MBEDTLS_LIBRARY=OFF",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DMBEDTLS_FATAL_WARNINGS=OFF",
+        f"-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY={crypto / 'lib'}",
+        env=env,
+    )
+    run("cmake", "--build", crypto, "--target", "mbedcrypto", "-j", JOBS, env=env)
+    firmware = fetch.copy(source("board"), where / "firmware")
+    sources = [ROOT / "parts/board/sim.c", firmware / "main/main.c", firmware / "main/net.c"]
+    sources += [firmware / "main" / name for name in ("store.c", "updater.c", "sleep_link.c", "battery_link.c", "health.c", "power.c")]
+    sources += sorted((firmware / "components/bridge").glob("*.c"))
+    run(
+        "gcc",
+        "-O0",
+        "-g",
+        "-w",
+        "-I",
+        ROOT / "parts/board/inc",
+        "-I",
+        mbed_src / "include",
+        "-I",
+        firmware / "components/bridge/include",
+        "-I",
+        firmware / "main",
+        "-o",
+        where / "fw",
+        *sources,
+        crypto / "lib/libmbedcrypto.a",
+    )
+
+
 def browser():
     """Without its libraries, which every desktop has, setup goes on, and the tests that need it are left out."""
     if not (program := shutil.which("chromium") or shutil.which("google-chrome")):
@@ -153,12 +202,17 @@ class Part:
     needs: tuple[str, ...] = ()  # parts before it
     asked: bool = False  # only built when it is named
     needed: dict[str, tuple[str, str]] = dataclasses.field(default_factory=dict)  # packages, besides system.NEEDED
+    optional: tuple[str, ...] = ()  # sources whose presence changes the build, but are not needed for it
 
     def stamp(self):
         """Another value means: build it again."""
         seen = hashlib.sha256()
         for name in self.sources:
             seen.update(json.dumps([name, fetch.state(source(name))]).encode())
+        for name in self.optional:
+            one = source(name)
+            if one.there:
+                seen.update(json.dumps([name, fetch.state(one)]).encode())
         for pattern in self.ours:
             for file in sorted(ROOT.glob(pattern)):
                 if file.is_file():
@@ -199,6 +253,9 @@ PARTS = {
             "goggles/mods/**/*",
             "goggles/ui/*",
             "patches/goggles-*",
+            "patches/analog-*",
+            "analog/native/*",
+            "camera/*",
         ),
         "rig/images/one.tar",
         ("camera",),
@@ -220,17 +277,27 @@ PARTS = {
     "replay": Part(replay, "the reader of blackbox logs", ("blackbox",), makes="blackbox-tools/obj/blackbox_decode"),
     "browser": Part(browser, "a browser for the tests that look at pages", makes="browser"),
 }
+BOARD = Part(
+    board,
+    "the TX15 screen bridge's own ESP32 firmware between the radio's USB and the goggles' Wi-Fi",
+    ("board", "mbedtls"),
+    ("parts/board/*", "parts/board/**/*"),
+    "board/fw",
+    asked=True,
+)
 OPTIONAL = {
     "dji": Part(
         dji,
         "what goes around DJI's own UI, for the firmware of your goggles (docs/dji.md); fetches Android's compiler, 0.7 GB",
         ("platform", "analog"),
-        ("dji/build.py", "dji/stage.mts", "dji/*.c", "dji/shim/*"),
+        ("dji/build.py", "goggles/build.py", "dji/stage.mts", "dji/*.c", "dji/shim/*"),
         "dji/stage/index",
         ("camera",),
         asked=True,
         needed=system.FOR_DJI,
+        optional=("homehud", "txscreen"),
     ),
+    "board": BOARD,
 }
 ALL = {**PARTS, **OPTIONAL}
 

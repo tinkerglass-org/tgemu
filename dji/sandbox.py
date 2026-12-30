@@ -50,6 +50,7 @@ PRELOAD = [
     "battery",
     "uav",
     "mcu",
+    "telemetry",
 ]
 KEYS = {"BACK": 158, "OK": 28, "UP": 108, "DOWN": 103, "LEFT": 106, "RIGHT": 105}  # TinkerGlass's contract/device.json, as the UI gets them
 EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
@@ -70,19 +71,30 @@ STARTED = re.compile(rb"^pid=(\d+)\nstart=(\d+)\n")
 
 
 def qemu():
-    """What the sandbox needs so that the kernel finds qemu in it: nothing, where the kernel holds the program open already."""
+    """What the sandbox needs so that the kernel finds qemu in it: nothing, where the kernel holds the program open already.
+    Both the 64-bit interpreter for DJI's programs and the 32-bit one for the firmware's busybox scripts are bound."""
     known = system.arm()
     if not known:
         raise Missing(f"this computer cannot start ARM programs: {system.how_to_install(['ARM programs'])}")
     program, everywhere = known
-    if everywhere:
-        return []
-    files = {str(program): program}
-    said = subprocess.run(["ldd", program], capture_output=True, text=True, check=False).stdout
-    files |= {name: pathlib.Path(name) for name in re.findall(r"(/\S+) \(0x", said)}
-    for name in list(files):  # qemu ends its threads with it, and only then asks for it
-        if pathlib.PurePath(name).name.startswith("libc.so") and (gcc := pathlib.Path(name).with_name("libgcc_s.so.1")).exists():
-            files[str(gcc)] = gcc
+    files: dict[str, pathlib.Path] = {}
+
+    def add(interpreter, bind_path):
+        files[str(bind_path)] = interpreter
+        said = subprocess.run(["ldd", interpreter], capture_output=True, text=True, check=False).stdout
+        files.update({name: pathlib.Path(name) for name in re.findall(r"(/\S+) \(0x", said)})
+        for name in list(files):  # qemu ends its threads with it, and only then asks for it
+            if pathlib.PurePath(name).name.startswith("libc.so") and (gcc := pathlib.Path(name).with_name("libgcc_s.so.1")).exists():
+                files[str(gcc)] = gcc
+
+    if not everywhere:
+        add(program.resolve(), program)
+    try:
+        lines = pathlib.Path("/proc/sys/fs/binfmt_misc/qemu-arm").read_text().splitlines()
+        arm = pathlib.Path(next(line.split()[1] for line in lines if line.startswith("interpreter ")))
+        add(arm.resolve(), arm)
+    except (OSError, StopIteration):
+        pass
     return [word for name, file in files.items() for word in ("--ro-bind", str(file.resolve()), name)]
 
 
@@ -106,11 +118,12 @@ def below(pid):
 class Sandbox:
     ui: Any = None
 
-    def __init__(self, folder, aircraft="o4-pro", fresh=False):
-        """folder: that of the run, where the logs stay."""
+    def __init__(self, folder, aircraft="o4-pro", fresh=False, linked=False, modem_state=None):
+        """folder: that of the run, where the logs stay. linked: a flight feeds the video plane, so an O4 is present."""
         if aircraft not in AIRCRAFT and not aircraft.isdigit():
             raise Missing(f"no aircraft {aircraft}; there are {', '.join(AIRCRAFT)}, or a product number of DJI's")
         self.product = AIRCRAFT.get(aircraft) or int(aircraft)
+        self.modem_state = modem_state if modem_state is not None else 4 if linked else 6
         self.system = firmware.found()
         if not (STAGE / "index").exists():
             raise Missing("not built: ./tgemu setup dji")
@@ -137,7 +150,9 @@ class Sandbox:
         shims = self.dev / "shims/lib/loader.so"
         shutil.copytree(SHIMS, shims)
         shutil.copy(HERE / "launcher", self.dev / "launcher")
+        shutil.copy(HERE / "services", self.dev / "shims/services")
         (self.dev / "shims/dji_glasses.real").touch()
+        (self.folder / "service-logs").mkdir(exist_ok=True)
         known = {"ro.boot.mode": "normal", "dji.goggles.mode": "released", "persist.sys.timezone": "GMT"}
         for file in (self.system / "sysroot/build.prop", self.system / "vendor-root/build.prop"):
             if file.exists():
@@ -158,9 +173,42 @@ class Sandbox:
         self.frame[:HEAD] = struct.pack("<4sIIIII40x", b"TGFR", 0, W, H, W * 4, 0)
         (self.folder / "dji.log").touch()
         self.first_settings()
+        self.service_props()
+
+    def service_props(self):
+        """The properties the real boot script sets to start DJI's background services (product_config.sh)."""
+        props = self.dev / "shims/props"
+        lines = props.read_text().splitlines()
+        names = {line.partition("=")[0] for line in lines if "=" in line}
+        add = {
+            "dji.system_service": "1",
+            "dji.configstore": "1",
+            "dji.config_store": "1",
+            "dji.arhome_service": "1",
+            "dji.charger_service": "1",
+            "dji.agent_service": "1",
+            "dji.amt_service": "1",
+            "dji.media_server": "1",
+            "dji.media_player": "1",
+            "dji.network_service": "1",
+            "dji.blackbox_service_v2": "1",
+        }
+        props.write_text("\n".join([*lines, *(f"{name}={value}" for name, value in add.items() if name not in names)]) + "\n")
 
     def first_settings(self):
-        """What the first pages of new goggles write: English, and the tour is over."""
+        """What the first pages of new goggles write: English, and the tour is over. TinkerGlass gets settings
+        too: without them a fresh sandbox has a black background and grey status icons."""
+        config = STATE / "data/tinkerglass/config"
+        config.mkdir(parents=True, exist_ok=True)
+        for mod, lines in (
+            ("background", "picture=Stars\n"),
+            ("themes", "palette=DJI\n"),
+            ("core.display", "status_icons=active\n"),
+            ("sounds", "volume=10\nsound=Tick\n"),
+        ):
+            file = config / f"{mod}.conf"
+            if not file.exists():
+                file.write_text(lines)
         if (STATE / "data/us.db").exists():
             return
         with contextlib.closing(sqlite3.connect(STATE / "data/us.db")) as known, known:
@@ -177,6 +225,7 @@ class Sandbox:
             ("--ro-bind", dev / "shims", "/shims"),
             ("--bind", self.tmp, "/tmp"),
             ("--bind", self.folder / "dji.log", "/tmp/dji.log"),
+            ("--bind", self.folder / "service-logs", "/tmp/service-logs"),
             ("--dev", "/dev"),
             ("--proc", "/proc"),
             *(("--bind", dev / name, f"/dev/{name}") for name in ("binder", "ion", "dji_c2d")),
@@ -186,12 +235,13 @@ class Sandbox:
             ("--ro-bind", top / "bin/dji_glasses", "/shims/dji_glasses.real"),
         ]
         known = {
-            "PATH": "/system/bin",
+            "PATH": "/system/bin:/system/xbin",
             "ANDROID_ROOT": "/system",
             "ANDROID_DATA": "/data",
             "LD_PRELOAD": shims,
             "TGEMU_APP_PRELOAD": shims,
             "TGEMU_PRODUCT_CODE": str(self.product),
+            "TGEMU_UAV_MODEM_STATE": str(self.modem_state),
         }
         # root of its own namespace: so nsenter can bring it telemetry
         inside = ["--unshare-all", "--die-with-parent", "--clearenv", "--unshare-user", "--uid", "0", "--gid", "0"]
@@ -220,7 +270,7 @@ class Sandbox:
     def start(self):
         self.install()
         with open(self.folder / "tgd.txt", "wb") as out:
-            words = self.command("/vendor/tinkerglass/current/bin/tgd", "start")
+            words = self.command("/shims/services", "/vendor/tinkerglass/current/bin/tgd", "start")
             self.ui = child.start(words, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
         threading.Thread(target=self.same_starts, daemon=True).start()
 

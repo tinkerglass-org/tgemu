@@ -105,9 +105,14 @@ async def all_checks(scenario, alone):
         report("drone off", *await watch.until(only_off("drone")))
         await live.control({"part": "drone", "on": True})
         report("drone on", *await watch.until(all_flows, patience))
+        if "board" in live.parts:
+            await live.control({"part": "board", "on": False})
+            report("board off", *await watch.until(only_off("board")))
+            await live.control({"part": "board", "on": True})
+            report("board on", *await watch.until(all_flows, patience))
         if piloted and not await wait_phase(live.folder, "hover", 150):
             report("pilot hover", ["no hover phase in 150 s"], 150)
-        for hop in sorted(run.HOPS, key=lambda hop: hop == "bay"):  # last, see below
+        for hop in sorted(live.hops, key=lambda hop: hop == "bay"):  # last, see below
             await live.control({"hop": hop, "on": False})
             cut_at = time.monotonic() - live.start
             wrong, took = await watch.until(only_cut(hop))

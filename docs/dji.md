@@ -39,4 +39,15 @@ Pictures of DJI's UI are DJI's: `--shot` does not write them into this repositor
 |---|---|
 | DJI's home, menus and live view with its OSD | DJI's video link: the picture is the simulated camera's |
 | TinkerGlass, its menu, the mods and their settings | the Analog mod's picture: Select Aircraft and its channel list open, but its radio is not here. `./tgemu run analog` has the picture |
-| | speed, heat, recording, other firmware versions |
+| DJI's services `dji_config_store`, `dji_sys`, `dji_arhome` and `dji_charger`; one that ends is started again (`dji/services.c`) | their binder peers, `dji_media_server`/MDC, the radio model, heat, recording, other firmware versions |
+| the connection: without a flight the UI says that no aircraft is connected, with one that an O4 Air Unit is | DUSS replies to DJI's own questions about the flight controller's status |
+| a flight in DJI's OSD: position, height, horizontal speed, course, home point, distance to home, satellites | the other OSD readouts, such as climb, wind and power |
+| the battery, always at 100 %, 8.43 V and 21 C | SD card, audio volume, proximity, Real View camera |
+
+DJI's services use DJI's DUSS library; for the UI and TinkerGlass's programs `dji/shim/mcu.c` stands in for it. A sandbox without settings starts
+with TinkerGlass's Stars background, DJI palette, active status icons and tick sound.
+
+`dji/feed.py` sends a flight's CRSF frames to UDP port 14550 in the sandbox and writes their values to `/tmp/telemetry`, from which
+`dji/shim/telemetry.c` calls the UI's own OSD and home handlers. `[source.homehud]` and `[source.txscreen]` in `local.toml` add Home HUD and
+Radio Screen to the bundle. With Home HUD installed its own hook calls those handlers. In both cases the shim holds the video link's signal
+quality above 0: at 0 DJI's speed and distance readouts show dashes.

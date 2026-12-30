@@ -20,8 +20,8 @@ from chain.paths import ROOT, RUNS, WORK
 from setup import recipes
 
 PARTS = ("flight", "drone", "receiver", "module", "radio", "goggles")
-MORE = ("camera",)  # only where the scenario has it
-HOPS = ("uart", "air", "bay", "wifi")
+MORE = ("camera", "board")  # only where the scenario has them
+HOPS = ("uart", "air", "bay", "usb", "wifi")
 PORTS = (
     "fdm",
     "motor",
@@ -31,6 +31,9 @@ PORTS = (
     "uart_in",
     "bay",
     "bay_in",
+    "usb",
+    "usb_in",
+    "wifi_in",
     "wifi",
     "cast",
 )
@@ -148,6 +151,7 @@ class Run:
         wire = self.config["parts"]["receiver"]["air"]
         self.ports = ports_for(PORTS + (AIR_WIRE if wire else AIR_INSIDE), alone)
         self.air_inside = not wire
+        self.hops = HOPS if "board" in self.config["parts"] else tuple(hop for hop in HOPS if hop != "usb")
         self.set = {**self.config["set"], "start": self.start}
         self.parts = tuple(self.config["parts"])
         self.on = dict.fromkeys(self.parts, True)
@@ -155,7 +159,7 @@ class Run:
         self.ready, self.ended = asyncio.Event(), asyncio.Event()
         self.tasks = set()
         (self.folder / "run.json").write_text(
-            json.dumps({**self.config, "start": self.start, "at": time.time(), "air_inside": self.air_inside, "hops": HOPS}, indent=1)
+            json.dumps({**self.config, "start": self.start, "at": time.time(), "air_inside": self.air_inside, "hops": self.hops}, indent=1)
         )
 
     async def spawn(self, name, program):
@@ -251,7 +255,7 @@ class Run:
         elif "set" in line:
             self.change(line["set"])
         elif "hop" in line:
-            if line["hop"] not in HOPS:
+            if line["hop"] not in self.hops:
                 raise ValueError(line["hop"])
             self.note(ev="set", **line)
             if line["hop"] == "air" and self.air_inside and "on" in line:

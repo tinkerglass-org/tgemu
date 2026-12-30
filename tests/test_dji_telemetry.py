@@ -2,13 +2,15 @@
 """dji/feed.py decodes the flight's CRSF telemetry into the state dji/shim/telemetry.c reads: position, attitude, mode."""
 
 import pathlib
+import shutil
 import struct
+import subprocess
 import tempfile
 import threading
 import time
 
 import dji.feed as feed
-from chain import crsf
+from chain import crsf, paths
 
 LAT, LON = 36.0198, -75.6687
 
@@ -59,6 +61,14 @@ def main():
         one.wrote = 0.0
         one.telemetry(disarmed.hex())
         assert feed.TELEMETRY.unpack(file.read_bytes())[7] == 0
+    if cc := shutil.which("cc"):
+        with tempfile.TemporaryDirectory(prefix="tgemu-dji-payload-") as name:
+            program = pathlib.Path(name) / "payload"
+            subprocess.run(
+                [cc, "-I", paths.ROOT / "dji/shim", "-o", program, paths.ROOT / "tests/dji_payload_test.c", "-lm", "-ldl", "-pthread"],
+                check=True,
+            )
+            assert subprocess.run([program], check=True, capture_output=True).stdout.strip() == b"all good"
     print("all good")
 
 

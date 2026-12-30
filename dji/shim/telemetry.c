@@ -46,15 +46,30 @@ static void event(void *buffer, uint32_t len, const uint8_t *payload) {
     memcpy((uint8_t *)buffer + 0x14, payload, len);
 }
 
+/* D2H: the home position relative to the aircraft, east and north in metres, as Home HUD's native hook sends it. */
+static void home_vector(const telemetry_t *t, float *x, float *y) {
+    const double rad = 3.14159265358979323846 / 180.0;
+    const double metres = 111194.92664455873;
+    *x = (float)((t->home_lon - t->lon) * metres * cos(t->home_lat * rad));
+    *y = (float)((t->home_lat - t->lat) * metres);
+}
+
+static void *lookup_in(void *library, const char *name) { return library ? dlsym(library, name) : NULL; }
+
 static void *lookup(const char *name) {
     void *p = dlsym(RTLD_DEFAULT, name);
     if (p) return p;
-    static void *library;
-    if (!library) {
-        library = dlopen("libapp_util.so", RTLD_LAZY | RTLD_NOLOAD);
-        if (!library) library = dlopen("/system/lib64/libapp_util.so", RTLD_LAZY | RTLD_NOLOAD);
+    static void *app_util, *ew_gls;
+    if (!app_util) {
+        app_util = dlopen("libapp_util.so", RTLD_LAZY | RTLD_NOLOAD);
+        if (!app_util) app_util = dlopen("/system/lib64/libapp_util.so", RTLD_LAZY | RTLD_NOLOAD);
     }
-    return library ? dlsym(library, name) : NULL;
+    if ((p = lookup_in(app_util, name)) != NULL) return p;
+    if (!ew_gls) {
+        ew_gls = dlopen("libew_gls.so", RTLD_LAZY | RTLD_NOLOAD);
+        if (!ew_gls) ew_gls = dlopen("/system/lib64/libew_gls.so", RTLD_LAZY | RTLD_NOLOAD);
+    }
+    return lookup_in(ew_gls, name);
 }
 
 static void *runner(void *arg) {
@@ -64,6 +79,7 @@ static void *runner(void *arg) {
     void *(*get_instance)(void) = NULL;
     void (*push_osd)(void *, void *, void *, void *) = NULL;
     void (*push_home)(void *, void *, void *, void *) = NULL;
+    void (*push_signal)(int) = NULL;
     while (!get_instance || !push_osd || !push_home) {
         if (!get_instance) get_instance = lookup("_ZN14FlyCtrlManager11getInstanceEv");
         if (!push_osd) push_osd = lookup("_ZN14FlyCtrlManager17handlePushOsdDataEP17duss_event_clientP10duss_eventPv");
@@ -75,6 +91,7 @@ static void *runner(void *arg) {
         manager = get_instance();
         if (!manager) usleep(200000);
     }
+    if (!push_signal) push_signal = lookup("DeviceVTSignalQualityDown_PushData");
     static double sent_lat, sent_lon;
     static uint8_t home_count;
     static int sent_home;
@@ -88,6 +105,9 @@ static void *runner(void *arg) {
             waited = 1;
             usleep(500000); /* let the UI build its OSD views */
         }
+        /* No modem VT link in the sandbox: its periodic clear leaves the video downlink quality at 0, and DJI's own
+         * speed/distance formatters print dashes while it is. Keep it nonzero so the native readouts show the feed. */
+        if (push_signal) push_signal(100);
         if (!sent_home || fabs(t.home_lat - sent_lat) > 1e-9 || fabs(t.home_lon - sent_lon) > 1e-9) {
             uint8_t payload[83] = { 0 };
             double lon = t.home_lon * rad, lat = t.home_lat * rad;
@@ -116,9 +136,8 @@ static void *runner(void *arg) {
             memcpy(p + 0x20, &status, 4);
             p[0x24] = (unsigned char)t.sats; /* satellites in view */
             p[0x49] = 1;                     /* D2H valid: X/Y to home follow */
-            const double metres = 111194.92664455873;
-            float x = (float)((t.lon - t.home_lon) * metres * cos(t.home_lat * rad));
-            float y = (float)((t.lat - t.home_lat) * metres);
+            float x, y;
+            home_vector(&t, &x, &y);
             memcpy(p + 0x4a, &x, 4);
             memcpy(p + 0x4e, &y, 4);
             uint8_t buf[0x14 + 96];

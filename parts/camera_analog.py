@@ -19,7 +19,7 @@ from parts import camera_world as world
 part = world.part
 folder = pathlib.Path(part.folder)
 OF_MOD = ("antennas", "weak_recovery", "analog")
-OF_AIR = ("vtx", "vtx_on", "vtx_mhz", "channel_mhz", "air")
+OF_AIR = ("vtx", "vtx_on", "vtx_mhz", "channel_mhz", "capture", "air")
 
 
 def write(path, lines):
@@ -48,6 +48,7 @@ def tell():
             f"tx_mhz={mhz}",
             f"channel={s.get('channel_mhz', mhz)}",
             f"seed={s.get('seed', 1)}",
+            f"capture={os.path.abspath(s['capture']) if s.get('capture') else ''}",
             *str(s.get("air", "")).splitlines(),
         ],
     )
@@ -60,7 +61,7 @@ async def viewer():
     def changed(new):
         if any(k in new for k in OF_MOD + OF_AIR):
             tell()
-        if "channel_mhz" in new and running:
+        if ("channel_mhz" in new or "capture" in new) and running:
             running.terminate()
 
     part.changed = changed

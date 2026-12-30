@@ -26,6 +26,7 @@ class Task:
 # what each test needs besides the scenario checks: setup's names
 NEEDS = {
     "analog": ("camera", "analog"),
+    "analog_iq": ("camera", "analog"),
     "apps_network": ("apps",),
     "apps_pcdisplay": ("apps",),
     "apps_screencast": ("apps",),

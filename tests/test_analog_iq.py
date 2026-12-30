@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""A recorded receive stream (.iqp) made by the made-up air, read back and decoded by the Analog mod's own decoder: the file's
+frames and samples, the picture, and the decode rate and CPU time with a budget that passes and one that fails."""
+
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+from analog import iq, still
+from chain.paths import BIN
+
+STEADY = "ground=0 scatter=90 power_mw=25 seed=3"
+
+
+def main():
+    if not iq.BENCH.exists():
+        sys.exit("not built: ./tgemu setup analog")
+    with tempfile.TemporaryDirectory(prefix="tgemu-iq-") as name:
+        folder = pathlib.Path(name)
+        still.fields(still.card()).tofile(folder / "ntsc")
+        made = folder / "made"
+        made.mkdir()
+        capture = made / "made.iqp"
+        argv = [str(BIN / "analog/analog_bench"), "-v", folder / "ntsc", "-a", STEADY, "-t", "0.4", "-w", str(capture), "-o", str(made)]
+        subprocess.run(argv, check=True, stderr=subprocess.DEVNULL, env={"AIR_ALONE": "1", "OMP_NUM_THREADS": "1"})
+        info = iq.inspect(capture)
+        assert info["frames"] > 100 and info["samples"] > 1_000_000 and info["seconds"] > 0.3, info
+        assert info["formats"] and info["continuous"], info
+        result = iq.replay(capture, conf=["weak_recovery=1"])
+        assert result["decoded"] and result["rows_bytes"] > 0, result
+        assert result["realtime"] > 0.2 and result["cpu_percent"] > 0, result
+        good = folder / "good.json"
+        good.write_text(json.dumps({"realtime_min": 0.01, "cpu_max": 1000}))
+        bad = folder / "bad.json"
+        bad.write_text(json.dumps({"realtime_min": 9999}))
+        for budget, want in ((good, 0), (bad, 1)):
+            done = subprocess.run(
+                [sys.executable, "-m", "analog.iq", "replay", str(capture), "--budget", str(budget)], capture_output=True, text=True
+            )
+            assert done.returncode == want, done.stdout + done.stderr
+            if want:
+                assert "over budget" in done.stdout, done.stdout
+    print("all good")
+
+
+if __name__ == "__main__":
+    main()

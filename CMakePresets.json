@@ -1,0 +1,16 @@
+{
+  "version": 6,
+  "configurePresets": [
+    { "name": "default", "generator": "Ninja", "binaryDir": "${sourceDir}/work/build/native" },
+    {
+      "name": "asan",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/work/build/native-asan",
+      "cacheVariables": { "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "default", "configurePreset": "default" },
+    { "name": "asan", "configurePreset": "asan" }
+  ]
+}

@@ -1,0 +1,100 @@
+# Everything that ./tgemu setup fetches: where from, exactly which version, under which licence, and what for.
+# local.toml (see local.example.toml) can put a checkout of your own in the place of any of them.
+# Nothing of these projects is in this repository, except where NOTICE says so.
+
+# ---- the radio link ----
+
+[source.txsim]
+url = "https://github.com/Team-RotorFPV/TXSIM"
+commit = "c8d1b814f480c402036d1a087ca995a98eeec2ef"
+licence = "none stated"
+why = "builds ExpressLRS's firmware as Linux programs; runs from its own checkout, nothing of it is here"
+
+[source.expresslrs]
+url = "https://github.com/ExpressLRS/ExpressLRS"
+commit = "a9d4a9cb5b5687c4c9d7e9e7fbdf44ad93651da6"
+version = "4.1.0"
+licence = "GPL-3.0"
+why = "the transmitter's and the receiver's own firmware"
+
+[source.mavlink]
+url = "https://github.com/mavlink/c_library_v2"
+commit = "e54a8d2e8cf7985e689ad1c8c8f37dc0800ea87b"
+version = "e54a8d2e8cf7985e689ad1c8c8f37dc0800ea87b"
+licence = "MIT"
+why = "headers that ExpressLRS includes"
+
+[source.arduinojson]
+url = "https://github.com/bblanchon/ArduinoJson"
+commit = "733bc4ee82630c88c0a619a883cd3a206efae977"
+version = "v7.4.2"
+licence = "MIT"
+why = "a library that ExpressLRS includes"
+
+# ---- the drone ----
+
+[source.betaflight]
+url = "https://github.com/betaflight/betaflight"
+commit = "ccf9e4209f6b47ed8c5a4d525ed3975d16ddb5d5"
+branch = "2026.12-maintenance"
+licence = "GPL-3.0"
+why = "the flight controller's own firmware (SITL)"
+
+[source.blackbox]
+url = "https://github.com/betaflight/blackbox-tools"
+commit = "113c9c91af89ee801345af5a2828280b81bd123d"
+licence = "GPL-3.0"
+why = "reads blackbox logs, for ./tgemu replay"
+
+# ---- the goggles ----
+
+[source.platform]
+url = "https://github.com/dmitrii-galantsev/tinkerglass-upstream"
+commit = "e535aa88415a0c41d952e8e80ed4d67c4db656a5"
+licence = "AGPL-3.0"
+why = "TinkerGlass, the goggles' mod platform, with Network, Screen Cast and PC Display; its stack.json pins the other mods"
+
+[source.analog]
+url = "https://github.com/dmitrii-galantsev/tinkerglass-mod-analog"
+commit = "304ff018c93c9aaf6b836a50a16caaed910443ed"
+licence = "AGPL-3.0"
+why = "the Analog mod's decoder"
+
+# ---- the radio ----
+
+[source.edgetx]
+url = "https://github.com/EdgeTX/edgetx"
+commit = "d218bfefc2f8ab84aba8577e58529126fe724fa5"
+version = "2.12.6"
+licence = "GPL-2.0"
+why = "EdgeTX, for the RadioMaster TX15"
+
+# ---- tools: archives that are checked by their SHA-256 ----
+
+[tool.uv]
+version = "0.14.0"
+licence = "MIT or Apache-2.0"
+why = "Python packages, from uv.lock; only fetched when the computer has no uv"
+x86_64.url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz"
+x86_64.sha256 = "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+
+[tool.node]
+version = "24.24.0"
+licence = "MIT"
+why = "runs the platform's own `tg`"
+x86_64.url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz"
+x86_64.sha256 = "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
+
+[tool.browser]
+version = "159.0.8154.112"
+licence = "BSD-3-Clause and others"
+why = "Chrome's headless shell, for the tests that look at pages; only fetched when there is no chromium"
+x86_64.url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-headless-shell-linux64.zip"
+x86_64.sha256 = "698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802"
+
+[tool.ndk]
+version = "27.1.12297006"
+licence = "Android Software Development Kit License Agreement"
+why = "Android's compiler; only for DJI's own UI (docs/dji.md)"
+x86_64.url = "https://dl.google.com/android/repository/android-ndk-r27b-linux.zip"
+x86_64.sha256 = "33e16af1a6bbabe12cad54b2117085c07eab7e4fa67cdd831805f0e94fd826c1"

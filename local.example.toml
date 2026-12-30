@@ -1,0 +1,23 @@
+# Copy to local.toml, which git ignores, and keep only the lines that you need.
+
+# Where the sources, builds and runs go (about 6 GB). Default: work/ in this folder.
+# work = "/big/disk/tgemu"
+
+# A checkout of your own in the place of a source of sources.toml. It is copied, never changed.
+# [source.platform]
+# path = "~/src/tinkerglass"        # as it lies there, with what is not committed yet
+# commit = "main"                   # or: this commit of it
+#
+# Another version from the source's own URL needs only the commit, as its full hash:
+# [source.betaflight]
+# commit = "ccf9e4209f6b47ed8c5a4d525ed3975d16ddb5d5"
+
+# DJI's own UI (docs/dji.md): the firmware of your goggles (default: work/firmware/1600), and an adb that is not in PATH.
+# [dji]
+# firmware = "/big/disk/goggles-1600"
+# adb = "/opt/platform-tools/adb"
+
+# ./tgemu view: the run is on another computer, the page here, through ssh.
+# [view]
+# host = "server"
+# folder = "src/tgemu"              # where this project lies there

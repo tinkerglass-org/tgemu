@@ -4,14 +4,42 @@ frames and samples, the picture, and the decode rate and CPU time with a budget 
 
 import json
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 from analog import iq, still
 from chain.paths import BIN
 
 STEADY = "ground=0 scatter=90 power_mw=25 seed=3"
+# analog/native/live.c reads the camera's two shared files; empty ones are enough for the capture replay path.
+VIDEO = 24 + 24 * 262208
+RAW = 8 + 6 * (16 + 576 * 768 * 3)
+
+
+def live_capture(folder, capture):
+    """Runs analog_live with a capture instead of the air and returns its status once it shows a picture."""
+    run = folder / "live"
+    run.mkdir()
+    (run / "video").write_bytes(struct.pack("<IIqII", 0x4F454456, 1, 0, 0, 0).ljust(VIDEO, b"\0"))
+    (run / "raw").write_bytes(struct.pack("<II", 0, 1).ljust(RAW, b"\0"))
+    (run / "air").write_text(f"capture={capture}\nchannel=5695\n")
+    process = subprocess.Popen([str(BIN / "analog/analog_live"), str(run)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        status = run / "analog/analog.status"
+        end = time.monotonic() + 8
+        while time.monotonic() < end and not status.exists():
+            time.sleep(0.1)
+        return status.read_text() if status.exists() else ""
+    finally:
+        process.terminate()
+        try:
+            process.wait(3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
 
 
 def main():
@@ -42,6 +70,8 @@ def main():
             assert done.returncode == want, done.stdout + done.stderr
             if want:
                 assert "over budget" in done.stdout, done.stdout
+        status = live_capture(folder, capture)
+        assert "state=viewing" in status and "sync=100" in status, status[:400]
     print("all good")
 
 

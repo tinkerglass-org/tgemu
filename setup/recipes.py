@@ -202,12 +202,17 @@ class Part:
     needs: tuple[str, ...] = ()  # parts before it
     asked: bool = False  # only built when it is named
     needed: dict[str, tuple[str, str]] = dataclasses.field(default_factory=dict)  # packages, besides system.NEEDED
+    optional: tuple[str, ...] = ()  # sources whose presence changes the build, but are not needed for it
 
     def stamp(self):
         """Another value means: build it again."""
         seen = hashlib.sha256()
         for name in self.sources:
             seen.update(json.dumps([name, fetch.state(source(name))]).encode())
+        for name in self.optional:
+            one = source(name)
+            if one.there:
+                seen.update(json.dumps([name, fetch.state(one)]).encode())
         for pattern in self.ours:
             for file in sorted(ROOT.glob(pattern)):
                 if file.is_file():
@@ -290,6 +295,7 @@ OPTIONAL = {
         ("camera",),
         asked=True,
         needed=system.FOR_DJI,
+        optional=("homehud",),
     ),
     "board": BOARD,
 }

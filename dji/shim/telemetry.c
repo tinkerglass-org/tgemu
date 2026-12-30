@@ -31,6 +31,19 @@ static int is_ui(void) {
     return strstr(buf, "dji_glasses") != NULL;
 }
 
+/* With Home HUD installed, its native hook calls FlyCtrlManager itself from the UDP telemetry; this shim only keeps the
+ * video downlink signal quality nonzero. */
+static int homehud_installed(void) {
+    char buf[65536];
+    int fd = open("/vendor/tinkerglass/current/index", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    buf[n] = 0;
+    return strstr(buf, "mod dgalants_homehud ") != NULL;
+}
+
 static void read_telemetry(telemetry_t *t) {
     static const size_t size = sizeof(telemetry_t);
     int fd = open("/tmp/telemetry", O_RDONLY | O_CLOEXEC);
@@ -80,16 +93,19 @@ static void *runner(void *arg) {
     void (*push_osd)(void *, void *, void *, void *) = NULL;
     void (*push_home)(void *, void *, void *, void *) = NULL;
     void (*push_signal)(int) = NULL;
-    while (!get_instance || !push_osd || !push_home) {
-        if (!get_instance) get_instance = lookup("_ZN14FlyCtrlManager11getInstanceEv");
-        if (!push_osd) push_osd = lookup("_ZN14FlyCtrlManager17handlePushOsdDataEP17duss_event_clientP10duss_eventPv");
-        if (!push_home) push_home = lookup("_ZN14FlyCtrlManager23handleFcPushOsdHomeDataEP17duss_event_clientP10duss_eventPv");
-        if (!get_instance || !push_osd || !push_home) {
-            usleep(200000);
-            continue;
+    const int homehud = homehud_installed();
+    if (!homehud) {
+        while (!get_instance || !push_osd || !push_home) {
+            if (!get_instance) get_instance = lookup("_ZN14FlyCtrlManager11getInstanceEv");
+            if (!push_osd) push_osd = lookup("_ZN14FlyCtrlManager17handlePushOsdDataEP17duss_event_clientP10duss_eventPv");
+            if (!push_home) push_home = lookup("_ZN14FlyCtrlManager23handleFcPushOsdHomeDataEP17duss_event_clientP10duss_eventPv");
+            if (!get_instance || !push_osd || !push_home) {
+                usleep(200000);
+                continue;
+            }
+            manager = get_instance();
+            if (!manager) usleep(200000);
         }
-        manager = get_instance();
-        if (!manager) usleep(200000);
     }
     if (!push_signal) push_signal = lookup("DeviceVTSignalQualityDown_PushData");
     static double sent_lat, sent_lon;
@@ -108,6 +124,7 @@ static void *runner(void *arg) {
         /* No modem VT link in the sandbox: its periodic clear leaves the video downlink quality at 0, and DJI's own
          * speed/distance formatters print dashes while it is. Keep it nonzero so the native readouts show the feed. */
         if (push_signal) push_signal(100);
+        if (homehud) continue;
         if (!sent_home || fabs(t.home_lat - sent_lat) > 1e-9 || fabs(t.home_lon - sent_lon) > 1e-9) {
             uint8_t payload[83] = { 0 };
             double lon = t.home_lon * rad, lat = t.home_lat * rad;

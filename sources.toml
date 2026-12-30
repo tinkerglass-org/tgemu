@@ -60,6 +60,12 @@ commit = "304ff018c93c9aaf6b836a50a16caaed910443ed"
 licence = "AGPL-3.0"
 why = "the Analog mod's decoder"
 
+# Home HUD is a local mod: local.toml names its checkout, and DJI's emulator installs it when present.
+[source.homehud]
+url = ""
+licence = "AGPL-3.0-or-later"
+why = "the Home HUD mod's native OSD/home hook, to test in DJI's own UI"
+
 # ---- the radio ----
 
 [source.edgetx]

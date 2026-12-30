@@ -12,7 +12,7 @@
 # [source.betaflight]
 # commit = "ccf9e4209f6b47ed8c5a4d525ed3975d16ddb5d5"
 
-# Home HUD and Radio Screen, when their checkouts are here: the goggles bundle stages them too.
+# Home HUD and Radio Screen, when their checkouts are here: ./tgemu setup dji puts them into DJI's own UI too.
 # [source.homehud]
 # path = "~/git/ai/tinkerglass-mod-homehud"
 # [source.txscreen]

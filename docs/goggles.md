@@ -35,11 +35,13 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 ```
 
 `perf` samples the processes of one emulated pair of goggles from outside and groups them by the mod or platform part. It
-reports CPU time as a share of one core, peak memory, threads and open files, the picture updates a second, and how long a
-button takes to change the picture. The same `dd | sha256sum` benchmark on the emulated goggles and on a real Goggles 3
+reports CPU time as a share of one core, the most memory, threads and open files that a part's processes had together (shared
+memory counts in each), the picture updates a second, and the time from a button to the next picture, which says nothing while the
+picture moves by itself. The same `dd | sha256sum` benchmark on the emulated goggles and on a real Goggles 3
 (0.26 s of CPU time, firmware 01.00.1600, 2026-12-30) turns the computer's CPU time into an estimate of the goggles' seconds
-(`goggles_cpu_scale`). The budget JSON can limit `cpu_percent`, `rss_kb`, `updates_per_s` (at least), `key_ms` (at most),
-and per part under `parts` (`required`: false when a mod need not run).
+(`goggles_cpu_scale`). The budget JSON can limit `cpu_percent` (of the goggles, by that estimate), `rss_kb`, `updates_per_s`
+(at least), `key_ms` (at most), and per part under `parts` (`required`: false when a mod need not run). A limit on something that was
+not measured, or that has another name, fails too.
 
 Limits: the estimate is one CPU-bound integer benchmark, not each mod's NEON code; an x86 PC's cache, memory and scheduling
 are its own. Analog's `--air` mode also counts the simulated transmitter and air in its CPU; a capture replay measures the

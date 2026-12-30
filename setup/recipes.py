@@ -290,7 +290,7 @@ OPTIONAL = {
         dji,
         "what goes around DJI's own UI, for the firmware of your goggles (docs/dji.md); fetches Android's compiler, 0.7 GB",
         ("platform", "analog"),
-        ("dji/build.py", "dji/stage.mts", "dji/*.c", "dji/shim/*"),
+        ("dji/build.py", "goggles/build.py", "dji/stage.mts", "dji/*.c", "dji/shim/*"),
         "dji/stage/index",
         ("camera",),
         asked=True,

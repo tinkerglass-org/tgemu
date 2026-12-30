@@ -136,9 +136,8 @@ async def main():
 
     async def relay():
         async for raw in output:
-            line = raw.decode(errors="replace").rstrip("\n")
-            log_file.write((line + "\n").encode("latin-1"))
-            part.say(ev="board", line=line)
+            log_file.write(raw)
+            part.say(ev="board", line=raw.decode(errors="replace").rstrip("\n"))
 
     async def watch_fw():
         code = await process.wait()

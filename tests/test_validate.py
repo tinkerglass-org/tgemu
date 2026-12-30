@@ -29,6 +29,7 @@ def main():
         report = json.loads(done.stdout.strip().splitlines()[-1])
         assert report["mod"] == "themes" and not report["faults"], report
         assert report["settings"] and "performance" in report, report
+        assert any(line.startswith("setting ") and " restored to " in line for line in report["ok"]), report["ok"]
         assert report["performance"]["total"]["rss_kb"] > 0, report["performance"]
         assert any("starts again healthy" in line for line in report["ok"]), report["ok"]
     print("all good")

@@ -100,7 +100,6 @@ static void words_read(void) {
 static void air_ready(void) {
     if (Q_.ready) return;
     Q_.ready = 1;
-    setenv("AIR_ALONE", "1", 1);
     walls_ready();
     words_read();
     air_init(&Q_.conf, place, look, NULL);
@@ -149,12 +148,16 @@ static radio_frame_t *due(int ms) {
     const int64_t late = (int64_t)now_us() - BEHIND - Q_.zero - at;
     if (late > LATE) {
         Q_.zero += late;
+        pthread_mutex_lock(&Q_.mu);
         Q_.st.overruns++;
+        pthread_mutex_unlock(&Q_.mu);
         fprintf(stderr, "air: %.0f ms late, goes on from now\n", (double)late / 1e3);
     }
     for (int64_t d; (d = Q_.zero + BEHIND + at - (int64_t)now_us()) > 300;) usleep((useconds_t)d);
     r->t_us = now_us();
+    pthread_mutex_lock(&Q_.mu);
     Q_.st.frames++;
+    pthread_mutex_unlock(&Q_.mu);
     return r;
 }
 
@@ -205,6 +208,14 @@ void radio_stats(radio_stats_t *s) {
     pthread_mutex_unlock(&Q_.mu);
 }
 
+static void maker_stop(void) {
+    pthread_mutex_lock(&Q_.mu);
+    Q_.quit = 1;
+    pthread_cond_broadcast(&Q_.cv);
+    pthread_mutex_unlock(&Q_.mu);
+    pthread_join(Q_.make, NULL);
+}
+
 int radio_start_chunks(int antennas, uint32_t flags, unsigned frames) {
     (void)antennas, (void)frames;
     air_ready();
@@ -213,9 +224,16 @@ int radio_start_chunks(int antennas, uint32_t flags, unsigned frames) {
     __atomic_store_n(&Q_.direct, NULL, __ATOMIC_RELEASE);
     air_start(flags, Q_.gain);
     Q_.zero = (int64_t)now_us() - BEHIND + 20000 - (int64_t)(air_time() * 1e6);
-    int err = pthread_create(&Q_.make, NULL, maker, NULL);
-    if (!err) err = pthread_create(&Q_.th, NULL, reader, NULL);
-    return err ? -1 : 0;
+    if (pthread_create(&Q_.make, NULL, maker, NULL)) {
+        Q_.on = 0;
+        return -1;
+    }
+    if (pthread_create(&Q_.th, NULL, reader, NULL)) {
+        maker_stop();
+        Q_.on = 0;
+        return -1;
+    }
+    return 0;
 }
 
 int radio_start(int antennas, uint32_t flags) { return radio_start_chunks(antennas, flags, 64); }
@@ -235,12 +253,8 @@ int radio_small(void) { return (Q_.flags & IQP_F_CP_OFFLOAD) != 0; }
 
 void radio_stop(void) {
     if (!Q_.on) return;
-    Q_.quit = 1;
-    pthread_mutex_lock(&Q_.mu);
-    pthread_cond_broadcast(&Q_.cv);
-    pthread_mutex_unlock(&Q_.mu);
+    maker_stop();
     pthread_join(Q_.th, NULL);
-    pthread_join(Q_.make, NULL);
     Q_.on = 0;
 }
 

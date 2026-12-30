@@ -20,7 +20,7 @@ stream's sample rate, through the same decoder and panel path as the live pictur
 
 `analog.iq replay` feeds the same decoder (`analog/native/bench.c`) with the capture and reports the wall and CPU time:
 `realtime` is seconds of air per wall second, `cpu_percent` is user + system time over wall time as a share of one core. A
-budget JSON has optional `realtime_min` and `cpu_max`; over either exits 1. Measured on this PC on the one real capture kept
+budget JSON has optional `realtime_min` and `cpu_max`; over either exits 1. Without `--seconds` the whole file is decoded. Measured on this PC on the one real capture kept
 locally (1.0 s, IQ8_MRC4, 15.36 MS/s): 1.0 s of air decoded in 0.47 to 0.53 s wall, 0.63 to 0.74 s CPU, so 1.9 to 2.1 times
 real time and 141 % of one core in the plain C decoder. On the goggles the same code runs NEON and multithreaded, so this
 number is a regression check here, not the goggles' CPU load.
@@ -37,7 +37,8 @@ the DDR clock and the 2.4 GHz module are left alone, and the radio is always pre
 With an `.iqp` file, `data/analog/capture.iqp` makes the service start `analog_view -r capture.iqp`, so the recording
 plays through the same decoder and panel path and performance measures the mod's decoder alone. With `--air` there is
 no capture: `data/analog/air` sets the air (`tx_mhz=5658` default, channel R1, plus any `--air-set KEY=VALUE` of
-`air.c`), and channel changes tune the simulated receiver. `--search` sends the service's `search common` command,
+`air.c`), and channel changes tune the simulated receiver. A setting that `air.c` does not know is a fault. The air
+takes about four cores; when it falls behind real time a note says so (`air_late` in the JSON), and the rates are too low. `--search` sends the service's `search common` command,
 waits for `state=searched`, requires a hit in `scan-results.txt` and tunes back; `--audience` starts the Audience, waits
 for a live NTSC tile in `audience.status`, stops it and waits for the picture again. In `--air` mode the performance
 probe includes the simulated transmitter and air; use a capture for decoder-only numbers.

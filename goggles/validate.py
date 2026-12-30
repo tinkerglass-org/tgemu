@@ -58,8 +58,8 @@ def current_setting(machine, mod, key, default):
     for line in text.splitlines():
         name, _, value = line.partition("=")
         if name.strip() == key:
-            return value.strip(), True
-    return value_text({}, default), False
+            return value.strip()
+    return default
 
 
 def check(report, true, what):
@@ -89,7 +89,7 @@ def validate(machine, folder, seconds, settings_limit, budget, report):
     for key in keys:
         what = config[key]
         default = value_text(what, what.get("default"))
-        was, had = current_setting(machine, mid, key, default)
+        was = current_setting(machine, mid, key, default)
         other = alternate(what, was)
         if other is None:
             report["settings"][key] = "skipped (no value chosen)"
@@ -99,11 +99,12 @@ def validate(machine, folder, seconds, settings_limit, budget, report):
         if not check(report, accepted, f"setting {key}={other} accepted and the mods run"):
             report["settings"][key] = "rejected"
             continue
-        if had or was != default:
-            restored = tg.run(machine, "config", mid, f"{key}={was}", seconds=90)
-            okay = restored.returncode == 0 and machine.until(machine.running, 60, f"{mid} {key}={was} restored")
-            check(report, okay, f"setting {key} restored to {was}")
-        report["settings"][key] = f"{was} -> {other} -> {was}"
+        check(report, current_setting(machine, mid, key, default) == other, f"setting {key}={other} is stored")
+        restored = tg.run(machine, "config", mid, f"{key}={was}", seconds=90)
+        okay = restored.returncode == 0 and machine.until(machine.running, 60, f"{mid} {key}={was} restored")
+        okay = okay and current_setting(machine, mid, key, default) == was
+        check(report, okay, f"setting {key} restored to {was}")
+        report["settings"][key] = f"{was} -> {other} -> {was}" if okay else f"{was} -> {other}, not restored"
 
     page = tg.run(machine, "ui", "go", f"Mods/{name}", seconds=60)
     check(report, page.returncode == 0, f"its page Mods/{name} opens")

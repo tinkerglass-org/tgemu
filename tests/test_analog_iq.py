@@ -51,12 +51,13 @@ def main():
         made = folder / "made"
         made.mkdir()
         capture = made / "made.iqp"
-        argv = [str(BIN / "analog/analog_bench"), "-v", folder / "ntsc", "-a", STEADY, "-t", "0.4", "-w", str(capture), "-o", str(made)]
+        argv = [str(BIN / "analog/analog_bench"), "-v", folder / "ntsc", "-a", STEADY, "-t", "1.3", "-w", str(capture), "-o", str(made)]
         subprocess.run(argv, check=True, stderr=subprocess.DEVNULL, env={"AIR_ALONE": "1", "OMP_NUM_THREADS": "1"})
         info = iq.inspect(capture)
-        assert info["frames"] > 100 and info["samples"] > 1_000_000 and info["seconds"] > 0.3, info
+        assert info["frames"] > 100 and info["samples"] > 1_000_000 and info["seconds"] > 1.2, info
         assert info["formats"] and info["continuous"], info
         result = iq.replay(capture, conf=["weak_recovery=1"])
+        assert abs(result["air_s"] - info["seconds"]) < 0.01, "the whole capture is decoded"
         assert result["decoded"] and result["rows_bytes"] > 0, result
         assert result["realtime"] > 0.2 and result["cpu_percent"] > 0, result
         good = folder / "good.json"
@@ -69,7 +70,10 @@ def main():
             )
             assert done.returncode == want, done.stdout + done.stderr
             if want:
-                assert "over budget" in done.stdout, done.stdout
+                assert "over budget" in done.stderr, done.stderr
+        capture.write_bytes(capture.read_bytes()[:-5])
+        done = subprocess.run([sys.executable, "-m", "analog.iq", "inspect", str(capture)], capture_output=True, text=True)
+        assert done.returncode == 1 and "incomplete payload" in done.stderr and "Traceback" not in done.stderr, done.stderr
         status = live_capture(folder, capture)
         assert "state=viewing" in status and "sync=100" in status, status[:400]
     print("all good")

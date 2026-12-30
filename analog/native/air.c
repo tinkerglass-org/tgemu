@@ -390,9 +390,95 @@ static void wifi_plan(double from, double to) {
 }
 
 #define LEAD 32
+/* What one block's antennas share, and the threads that make them. Not OpenMP: the goggles' build of this has none */
+static struct {
+    gains g[BLOCK / SLICE + 1], near[BLOCK / SLICE + 1];
+    float hiss[ANTS][2 * BLOCK], wifi[2 * BLOCK];
+    double t0;
+    float full, own;
+    int heard, other, burst;
+} J;
+
+static void antenna(int a) {
+    float *const o = A.out[a], *const h = J.hiss[a];
+    noise_fill(&A.hiss[a], h, 2 * BLOCK);
+    /* the ring has twice the samples: twice the noise, of which the hook's mean takes half */
+    const float level = J.own * powf(10, ANT[a].noise / 20);
+    for (int i = 0; i < 2 * BLOCK; i++) o[i] = level * h[i];
+    for (int k = 0; k < BLOCK / SLICE; k++) {
+        float *const x = o + 2 * k * SLICE;
+        for (int n = 0; n < (J.other ? 2 : 1); n++) {
+            const gains *from = n ? &J.near[k] : &J.g[k], *to = from + 1;
+            if (!n && !J.heard) continue;
+            const float *const sr = (n ? A.sig_near : A.sig)[0] + LEAD + k * SLICE, *const si =
+                                                                                        (n ? A.sig_near : A.sig)[1] + LEAD + k * SLICE;
+            for (int m = 0; m < TAPS; m++) {
+                const float r0 = from->re[a][m], i0 = from->im[a][m], dr = (to->re[a][m] - r0) / SLICE, di = (to->im[a][m] - i0) / SLICE;
+                const float *const p = sr - TAP[m], *const q = si - TAP[m];
+#pragma omp simd
+                for (int i = 0; i < SLICE; i++) {
+                    const float r = r0 + dr * (float)i, j = i0 + di * (float)i;
+                    x[2 * i] += r * p[i] - j * q[i], x[2 * i + 1] += r * q[i] + j * p[i];
+                }
+            }
+        }
+    }
+    if (J.burst) {
+        const int b0 = (int)fmax(0, (A.wifi_from - J.t0) * RING_RATE), b1 = (int)fmin(BLOCK, (A.wifi_to - J.t0) * RING_RATE);
+        const float r = A.wifi_amp * A.wifi_g[a][0], j = A.wifi_amp * A.wifi_g[a][1];
+        for (int i = b0; i < b1; i++)
+            o[2 * i] += r * J.wifi[2 * i] - j * J.wifi[2 * i + 1], o[2 * i + 1] += r * J.wifi[2 * i + 1] + j * J.wifi[2 * i];
+    }
+    /* the receiver takes its offset out by a slow mean, and with it a part of a carrier that stands still */
+    for (int k = 0; k < (int)BLOCK; k += 32) {
+        float sr = 0, si = 0;
+        const float dr = DC_PART * A.dc[a][0], di = DC_PART * A.dc[a][1];
+        for (int i = 0; i < 32; i++)
+            sr += o[2 * (k + i)], si += o[2 * (k + i) + 1], o[2 * (k + i)] = J.full * (o[2 * (k + i)] - dr),
+                                                                       o[2 * (k + i) + 1] = J.full * (o[2 * (k + i) + 1] - di);
+        const float f = 32 / (float)(DC_TAU * RING_RATE);
+        A.dc[a][0] += f * (sr / 32 - A.dc[a][0]), A.dc[a][1] += f * (si / 32 - A.dc[a][1]);
+    }
+}
+
+static struct {
+    pthread_mutex_t mu;
+    pthread_cond_t begin, end;
+    unsigned turn;
+    int left, up;
+} W = { .mu = PTHREAD_MUTEX_INITIALIZER, .begin = PTHREAD_COND_INITIALIZER, .end = PTHREAD_COND_INITIALIZER };
+
+static void *antenna_thread(void *arg) {
+    const int a = (int)(intptr_t)arg;
+    pthread_mutex_lock(&W.mu);
+    for (unsigned done = 0;;) {
+        while (W.turn == done) pthread_cond_wait(&W.begin, &W.mu);
+        done = W.turn;
+        pthread_mutex_unlock(&W.mu);
+        antenna(a);
+        pthread_mutex_lock(&W.mu);
+        if (!--W.left) pthread_cond_signal(&W.end);
+    }
+    return NULL;
+}
+
+static void antennas(void) {
+    if (!A.alone && !W.up) { /* the last ones are made here: all of them when no thread could be started */
+        pthread_t th;
+        while (W.up < ANTS - 1 && !pthread_create(&th, NULL, antenna_thread, (void *)(intptr_t)W.up)) pthread_detach(th), W.up++;
+    }
+    pthread_mutex_lock(&W.mu);
+    W.left = W.up, W.turn++;
+    pthread_cond_broadcast(&W.begin);
+    pthread_mutex_unlock(&W.mu);
+    for (int a = W.up; a < ANTS; a++) antenna(a);
+    pthread_mutex_lock(&W.mu);
+    while (W.left) pthread_cond_wait(&W.end, &W.mu);
+    pthread_mutex_unlock(&W.mu);
+}
+
 static void block_make(void) {
-    static gains g[BLOCK / SLICE + 1], near[BLOCK / SLICE + 1];
-    static float hiss[ANTS][2 * BLOCK], wifi[2 * BLOCK];
+    gains *const g = J.g, *const near = J.near;
     const double t0 = A.t, dt = 1.0 / RING_RATE, off = A.c.tx_mhz - A.tuned, off2 = A.c.near_mhz - A.tuned;
     const int other = A.c.near_mhz > 0 && fabs(off2) < 40, slices = BLOCK / SLICE;
     if (!A.have_g) gains_at(t0, &A.g, &A.g_near), A.have_g = 1;
@@ -401,7 +487,7 @@ static void block_make(void) {
     A.g = g[slices], A.g_near = near[slices];
     wifi_plan(t0, t0 + BLOCK * dt);
     const int burst = A.c.wifi_dbm != 0 && A.wifi_from < t0 + BLOCK * dt && A.wifi_to > t0;
-    if (burst) noise_fill(&A.burst, wifi, 2 * BLOCK);
+    if (burst) noise_fill(&A.burst, J.wifi, 2 * BLOCK);
     /* a transmitter far off the channel is still worked out: it comes back when it is tuned to */
     for (int k = 0; k < 2; k++) {
         ahead *h = &AH[k];
@@ -422,49 +508,8 @@ static void block_make(void) {
     const int heard = fabs(off) < 40;
     /* 0 dBm at a gain of 0 dB in 16-bit steps: the quietest receiver's noise is 5.5 dB of an 8-bit step squared at 35 dB, measured on one pair */
     const float full = 16 * powf(10, (5.5f - 35 + 97) / 20), own = powf(10, (float)A.c.noise_dbm / 20);
-#pragma omp parallel for num_threads(4) schedule(static, 1) if (!A.alone)
-    for (int a = 0; a < ANTS; a++) {
-        float *const o = A.out[a], *const h = hiss[a];
-        noise_fill(&A.hiss[a], h, 2 * BLOCK);
-        /* the ring has twice the samples: twice the noise, of which the hook's mean takes half */
-        const float level = own * powf(10, ANT[a].noise / 20);
-        for (int i = 0; i < 2 * BLOCK; i++) o[i] = level * h[i];
-        for (int k = 0; k < slices; k++) {
-            float *const x = o + 2 * k * SLICE;
-            for (int n = 0; n < (other ? 2 : 1); n++) {
-                const gains *from = n ? &near[k] : &g[k], *to = from + 1;
-                if (!n && !heard) continue;
-                const float *const sr = (n ? A.sig_near : A.sig)[0] + LEAD + k * SLICE, *const si =
-                                                                                            (n ? A.sig_near : A.sig)[1] + LEAD + k * SLICE;
-                for (int m = 0; m < TAPS; m++) {
-                    const float r0 = from->re[a][m], i0 = from->im[a][m], dr = (to->re[a][m] - r0) / SLICE,
-                                di = (to->im[a][m] - i0) / SLICE;
-                    const float *const p = sr - TAP[m], *const q = si - TAP[m];
-#pragma omp simd
-                    for (int i = 0; i < SLICE; i++) {
-                        const float r = r0 + dr * (float)i, j = i0 + di * (float)i;
-                        x[2 * i] += r * p[i] - j * q[i], x[2 * i + 1] += r * q[i] + j * p[i];
-                    }
-                }
-            }
-        }
-        if (burst) {
-            const int b0 = (int)fmax(0, (A.wifi_from - t0) * RING_RATE), b1 = (int)fmin(BLOCK, (A.wifi_to - t0) * RING_RATE);
-            const float r = A.wifi_amp * A.wifi_g[a][0], j = A.wifi_amp * A.wifi_g[a][1];
-            for (int i = b0; i < b1; i++)
-                o[2 * i] += r * wifi[2 * i] - j * wifi[2 * i + 1], o[2 * i + 1] += r * wifi[2 * i + 1] + j * wifi[2 * i];
-        }
-        /* the receiver takes its offset out by a slow mean, and with it a part of a carrier that stands still */
-        for (int k = 0; k < (int)BLOCK; k += 32) {
-            float sr = 0, si = 0;
-            const float dr = DC_PART * A.dc[a][0], di = DC_PART * A.dc[a][1];
-            for (int i = 0; i < 32; i++)
-                sr += o[2 * (k + i)], si += o[2 * (k + i) + 1], o[2 * (k + i)] = full * (o[2 * (k + i)] - dr),
-                                                                           o[2 * (k + i) + 1] = full * (o[2 * (k + i) + 1] - di);
-            const float f = 32 / (float)(DC_TAU * RING_RATE);
-            A.dc[a][0] += f * (sr / 32 - A.dc[a][0]), A.dc[a][1] += f * (si / 32 - A.dc[a][1]);
-        }
-    }
+    J.t0 = t0, J.full = full, J.own = own, J.heard = heard, J.other = other, J.burst = burst;
+    antennas();
     for (int k = 0; k < 2; k++)
         memcpy(A.sig[k], A.sig[k] + BLOCK, LEAD * sizeof(float)), memcpy(A.sig_near[k], A.sig_near[k] + BLOCK, LEAD * sizeof(float));
     /* what the best sum of the four would have */

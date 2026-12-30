@@ -74,7 +74,7 @@ def inspect(path):
         "frames": sum(counts.values()),
         "formats": counts,
         "samples": samples,
-        "seconds": round(samples / RATE, 3),
+        "seconds": round((samples + lost) / RATE, 3),
         "lost": lost,
         "pauses": paused,
         "sequence_gaps": gaps,
@@ -83,14 +83,16 @@ def inspect(path):
 
 
 def replay(path, seconds=None, conf=(), threads=1):
-    """Runs the decoder over the file as fast as it can; returns its time and decoded size."""
+    """Runs the decoder over the file, or its first `seconds`, as fast as it can; returns its time and decoded size."""
     if not BENCH.exists():
         sys.exit("not built: ./tgemu setup analog")
+    if seconds is None:
+        seconds = inspect(path)["seconds"] + 1  # the bench stops at the file's end, or after 1 s when it is not told
     with tempfile.TemporaryDirectory(prefix="tgemu-iq-") as name:
         folder = pathlib.Path(name)
         folder.joinpath("conf").write_text("".join(f"{line}\n" for line in conf))
         argv = [str(BENCH), "-i", str(path), "-c", folder / "conf", "-o", folder]
-        argv += ["-t", str(seconds)] if seconds else []
+        argv += ["-t", str(seconds)]
         env = {**os.environ, "OMP_NUM_THREADS": str(threads), "AIR_ALONE": "1"}
         before = resource.getrusage(resource.RUSAGE_CHILDREN)
         began = time.monotonic()
@@ -142,15 +144,18 @@ def command(words):
     two.add_argument("--budget", type=pathlib.Path)
     two.add_argument("--json", action="store_true")
     chosen = parser.parse_args(words)
-    if chosen.what == "inspect":
+    try:
         info = inspect(chosen.file)
+    except (OSError, ValueError) as error:
+        sys.exit(f"{chosen.file}: {error}")
+    if chosen.what == "inspect":
         print(json.dumps(info, indent=None if chosen.json else 1))
         return 0
-    result = {**inspect(chosen.file), **replay(chosen.file, chosen.seconds, chosen.conf, chosen.threads)}
+    result = {**info, **replay(chosen.file, chosen.seconds, chosen.conf, chosen.threads)}
     print(json.dumps(result, indent=None if chosen.json else 1))
     bad = budget_failures(result, json.loads(chosen.budget.read_text())) if chosen.budget else []
     for line in bad:
-        print(f"over budget: {line}")
+        print(f"over budget: {line}", file=sys.stderr)
     return 1 if bad else 0
 
 

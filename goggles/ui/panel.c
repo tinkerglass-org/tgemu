@@ -157,7 +157,7 @@ static void lay(uint32_t *to, const rig_plane *p) {
     const int x1 = p->x + (int)p->w > W ? W - p->x : (int)p->w;
     const int y1 = p->y + (int)p->h > H ? H - p->y : (int)p->h;
     if (x0 >= x1 || y0 >= y1) return;
-    const size_t need = p->nv12 ? (size_t)p->chroma + (size_t)p->stride * p->h / 2 : (size_t)p->stride * p->h;
+    const size_t need = p->nv12 ? (size_t)p->chroma + (size_t)p->stride * ((p->h + 1) / 2) : (size_t)p->stride * p->h;
     const uint8_t *b = buffer(p->buffer, need);
     if (!b) return;
     const uint32_t alpha = p->global ? p->alpha & 255 : 255;

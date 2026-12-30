@@ -14,6 +14,10 @@ for a; do
       link=
       args+=("$a")
       ;;
+    */mods-external/analog/air.c | */mods-external/analog/sender.c | */mods-external/analog/walls.c)
+      # the made-up air, which is not the mod's: as analog/CMakeLists.txt builds it, or it falls behind real time
+      args+=(-march=native -ffast-math -Wno-unused-function "$a")
+      ;;
     *) args+=("$a") ;;
   esac
 done

@@ -278,10 +278,12 @@ EXPORT int duss_hal_display_wait_sync_signal(void *disp) {
     pthread_mutex_lock(&vsync_mu);
     const uint64_t from = vsync_ticks;
     while (vsync_ticks == from) {
-        if (pthread_cond_timedwait(&vsync_cv, &vsync_mu, &end) == ETIMEDOUT) break;
+        /* clockwait: a plain timedwait takes `end` for wall time, long past, and never waits */
+        if (pthread_cond_clockwait(&vsync_cv, &vsync_mu, CLOCK_MONOTONIC, &end) == ETIMEDOUT) break;
     }
+    const int ticked = vsync_ticks != from;
     pthread_mutex_unlock(&vsync_mu);
-    return 0;
+    return ticked ? 0 : -1;
 }
 
 EXPORT int duss_hal_display_push_frame(void *disp, int plane, void *descriptor) {

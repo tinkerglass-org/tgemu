@@ -2,14 +2,17 @@
 """The Analog mod in emulated goggles: on a recorded receive stream it replays the file through its service and viewer; on
 the made-up air it tunes, searches and shows the Audience, and both report picture and performance through `./tgemu goggles analog`."""
 
+import ctypes
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 
 from analog import iq, still
-from chain.paths import BIN, ROOT
+from chain.paths import BIN, BUILD, ROOT
 
 STEADY = "ground=0 scatter=90 power_mw=25 seed=3"
 
@@ -26,7 +29,16 @@ def run(*words):
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
+def refresh_wait():
+    """Without a panel there is no refresh: the wait for one has to take its 20 ms and say so. The viewer paces itself by it."""
+    library = ctypes.CDLL(str(BUILD / "native/system/lib64/libduml_hal.so"))
+    began = time.monotonic()
+    assert library.duss_hal_display_wait_sync_signal(None) != 0
+    assert time.monotonic() - began > 0.015
+
+
 def main():
+    refresh_wait()
     if not iq.BENCH.exists():
         sys.exit("not built: ./tgemu setup analog")
     with tempfile.TemporaryDirectory(prefix="tgemu-analog-goggles-") as name:
@@ -48,6 +60,8 @@ def main():
 
         report = run("--air", "--search", "--audience", "--seconds", "1", "--json")
         assert report["capture"] is None, report
+        if len(os.sched_getaffinity(0)) >= 8:  # the air takes about four of them
+            assert report["performance"]["updates_per_s"] > 30, "the air falls behind real time"
         assert report["status"].get("state") == "viewing", report
         assert report["status"].get("video") == "1" and report["status"].get("sync") == "100", report["status"]
         assert report["status"].get("channel") == "R1", report["status"]

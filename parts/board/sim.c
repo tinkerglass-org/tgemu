@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Host stand-ins for ESP-IDF, the flash, the bootloader and the radio, so that the firmware's
- * main.c, net.c, store.c, updater.c and components/bridge run unchanged. Scratch only.
+ * main.c, net.c, store.c, updater.c and components/bridge run unchanged.
  * State lives in $SIM_DIR so that a restart (exit 42) really restarts.
  * The bootloader model follows ESP-IDF's rollback rules: NEW boots as PENDING_VERIFY, a
  * PENDING_VERIFY found at boot is ABORTED and the other slot runs. */

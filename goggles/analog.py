@@ -18,6 +18,7 @@ import json
 import pathlib
 import subprocess
 import time
+from typing import Any
 
 from goggles import perf, tg
 from goggles.run import WHAT
@@ -27,6 +28,7 @@ CAPTURE_IN = "/data/tinkerglass/data/analog/capture.iqp"
 ANALOG_DIR = "/data/tinkerglass/data/analog"
 STATUS = f"{ANALOG_DIR}/analog.status"
 CMD = f"{ANALOG_DIR}/analog.cmd"
+SERVICE_LOG = "/data/tinkerglass/run/analog/service.log"
 SCAN = f"{ANALOG_DIR}/scan-results.txt"
 
 
@@ -127,6 +129,12 @@ def audience(machine, report):
     report["ok"].append(f"audience back: state={status.get('state')}, sync={status.get('sync')}, channel={status.get('channel')}")
 
 
+def air_troubles(machine):
+    """What the simulated radio said (analog/native/radio_emu.c): the settings it does not know, and how often it fell behind real time."""
+    said = [line.partition("air: ")[2] for line in machine.read(SERVICE_LOG).splitlines() if "air: " in line]
+    return sorted({line for line in said if line.startswith("no setting")}), sum("ms late" in line for line in said)
+
+
 def play(machine, capture, air_set, seconds, snapshot, budget, report, run_search=False, run_audience=False):
     report["capture"] = str(capture) if capture else None
     machine.sh(f"rm -f {CAPTURE_IN} {AIR_IN}")
@@ -157,6 +165,9 @@ def play(machine, capture, air_set, seconds, snapshot, budget, report, run_searc
         )
     else:
         report["faults"].append("analog: not running during the measurement")
+    if not capture:
+        unknown, report["air_late"] = air_troubles(machine)
+        report["faults"] += [f"air: {line}" for line in unknown]
     if budget:
         for line in perf.budget_failures(result, budget):
             report["faults"].append(f"over budget: {line}")
@@ -189,8 +200,10 @@ def command(words):
         raise SystemExit(f"no such capture: {capture}")
     if (chosen.air_set or chosen.search or chosen.audience) and not chosen.air:
         parser.error("--air-set, --search and --audience need --air")
+    if wrong := [line for line in chosen.air_set if not all(line.partition("="))]:
+        parser.error(f"--air-set needs KEY=VALUE, not {', '.join(wrong)}")
     budget = json.loads(chosen.budget.read_text()) if chosen.budget else None
-    report = {"ok": [], "faults": [], "capture": None, "status": {}}
+    report: dict[str, Any] = {"ok": [], "faults": [], "capture": None, "status": {}}
     try:
         with goggles_run.ours() as machine:
             tg.run(machine, "dev", "push", f"--bundle={machine.config.get('bundle', WHAT)}", "--yes", seconds=200)
@@ -206,6 +219,10 @@ def command(words):
             print(f"ok     {line}")
         for line in report["faults"]:
             print(f"FAULT  {line}")
+        if report.get("air_late", 0) > 2:  # it does so once or twice as it starts
+            print(
+                f"note   the air fell behind real time {report['air_late']} times: this PC is too slow or busy, the rates below are too low"
+            )
         if report.get("performance"):
             print(perf.table(report["performance"]))
         print(f"{len(report['ok'])} ok, {len(report['faults'])} faults")

@@ -100,7 +100,6 @@ async def main():
         "SIM_PICTURE_PORT": str(part.ports["wifi_in"]),
     }
     pending_picture = 0
-    screen = bool(part.set.get("screen"))
 
     async def picture_client(reader, writer):
         nonlocal pending_picture
@@ -119,7 +118,7 @@ async def main():
                 part.say(ev="board_picture", bytes=pending_picture)
                 pending_picture = 0
 
-    server = None if screen else await asyncio.start_server(picture_client, HOST, part.ports["wifi_in"])
+    server = await asyncio.start_server(picture_client, HOST, part.ports["wifi_in"])
     log_path = state / "fw.log"
     log_file = open(log_path, "ab", buffering=0)
     process = await asyncio.create_subprocess_exec(
@@ -144,14 +143,10 @@ async def main():
         raise RuntimeError(f"board firmware ended: {code}")
 
     part.changed = lambda new: write_ap(state, bool(part.set.get("hotspot", True))) if "hotspot" in new else None
-    jobs = [asyncio.create_task(relay()), asyncio.create_task(watch_fw()), asyncio.create_task(power_watch(log_path))]
-    if server is not None:
-        jobs += [asyncio.create_task(picture_report()), asyncio.create_task(server.serve_forever())]
     try:
-        await asyncio.gather(*jobs)
+        await asyncio.gather(relay(), watch_fw(), power_watch(log_path), picture_report(), server.serve_forever())
     finally:
-        if server is not None:
-            server.close()
+        server.close()
         log_file.close()
 
 

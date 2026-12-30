@@ -661,11 +661,12 @@ async def test_busy_disarmed(name, picture_rate=None, pause_at=None):
             print(f"FAIL {name}: picture not flowing")
             return False
         latencies, lost, other, rate, elapsed = await busy_run(rig, screen, pause_at=pause_at)
+        ok = lost == 0 and other == 0
         print(
-            f"ok   {name}: {600} frames in {elapsed:.1f} s, {summarize(latencies)}, lost={lost}, other={other}, "
+            f"{'ok  ' if ok else 'FAIL'} {name}: 600 frames in {elapsed:.1f} s, {summarize(latencies)}, lost={lost}, other={other}, "
             f"screen={rate / 1e6:.2f} MB/s"
         )
-        return lost == 0 and other == 0
+        return ok
     finally:
         screen.stop()
         await rig.stop()
@@ -700,7 +701,7 @@ async def test_busy_armed(name):
         quiet_picture = rig.picture_bytes == bytes_mark and rig.picture_accepted == accepted_mark
         ok = lost == 0 and other == 0 and quiet_picture
         print(
-            f"{'ok  ' if ok else 'FAIL'} {name}: {600} frames in {elapsed:.1f} s, {summarize(latencies)}, lost={lost}, "
+            f"{'ok  ' if ok else 'FAIL'} {name}: 600 frames in {elapsed:.1f} s, {summarize(latencies)}, lost={lost}, "
             f"other={other}, screen={rate / 1e6:.2f} MB/s, picture_bytes_after_arm={rig.picture_bytes - bytes_mark}, "
             f"connections_after_arm={rig.picture_accepted - accepted_mark}"
         )

@@ -35,8 +35,6 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "driver/ledc.h"
-#include <dirent.h>
-#include <sys/stat.h>
 #include "driver/temperature_sensor.h"
 #include "freertos/idf_additions.h"
 #include "mbedtls/sha256.h"

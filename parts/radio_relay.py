@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Stands in for the TX15: sticks 500 times a second, the module's settings, and our relay to the USB port.
+"""Stands in for the TX15: sticks 500 times a second, the module's settings, and telemetry relayed to the USB port.
 
-The relay as in edgetx-one-link: these six types, one place for each, the newest wins, older than 100 ms is dropped
-(telemetry/crsf_relay.cpp), and a STATE packet every 200 ms (cli.cpp).
+The relay passes six frame types and keeps one of each: the newest wins, one older than 100 ms is dropped. A STATE packet goes every 200 ms.
 """
 
 import asyncio

@@ -1,0 +1,22 @@
+about = "The camera over a simulated 5.8 GHz link into the Analog mod's decoder"
+
+[parts]
+flight = "tour"
+drone = "schedule"
+receiver = "elrs"
+module = "elrs"
+radio = "plain"
+goggles = "home"
+camera = "analog"
+
+[set]
+arm_after = 9
+fix = true
+errors = 1
+packet_rate = "500Hz"
+switch_mode = "Wide"
+max_power = "100"
+dynamic = "Off"
+ratio = "1:8"
+distance = 50
+obstacle = 0

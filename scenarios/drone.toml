@@ -1,0 +1,18 @@
+about = "The drone: the test pilot flies the quad. Radio and goggles are stand-ins"
+
+[parts]
+flight = "quad"
+drone = "betaflight"
+receiver = "queue"
+module = "plain"
+radio = "plain"
+goggles = "home"
+camera = "world"
+
+[set]
+pilot = true
+arm_delay = 5
+seed = 1
+yaw0_deg = 0
+fix = true
+ratio = "1:8"

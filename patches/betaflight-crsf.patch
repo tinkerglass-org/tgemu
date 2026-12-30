@@ -1,0 +1,403 @@
+diff --git a/src/main/build/atomic.h b/src/main/build/atomic.h
+index d96e0bc..bb80cc7 100644
+--- a/src/main/build/atomic.h
++++ b/src/main/build/atomic.h
+@@ -22,7 +22,7 @@
+ 
+ #include <stdint.h>
+ 
+-#if !defined(UNIT_TEST) && !defined(PLATFORM_CUSTOM_BASEPRI_NB)
++#if !defined(UNIT_TEST) && !defined(PLATFORM_CUSTOM_BASEPRI_NB) && !defined(SIMULATOR_BUILD)
+ // BASEPRI manipulation functions
+ // only set_BASEPRI is implemented in device library. It does always create memory barrier
+ // missing versions are implemented here
+@@ -41,8 +41,8 @@ __attribute__( ( always_inline ) ) static inline void __set_BASEPRI_MAX_nb(uint3
+ 
+ #endif
+ 
+-#if defined(UNIT_TEST)
+-// atomic related functions for unittest.
++#if defined(UNIT_TEST) || defined(SIMULATOR_BUILD)
++// atomic related functions for unittest and simulator builds (software BASEPRI).
+ 
+ extern uint8_t atomic_BASEPRI;
+ 
+diff --git a/src/main/drivers/serial_tcp.c b/src/main/drivers/serial_tcp.c
+index a922cc7..416bb70 100644
+--- a/src/main/drivers/serial_tcp.c
++++ b/src/main/drivers/serial_tcp.c
+@@ -40,6 +40,23 @@
+ 
+ #define BASE_PORT 5760
+ 
++static unsigned tcpUartPort(int id)
++{
++    char name[32];
++    snprintf(name, sizeof(name), "SITL_TCP_UART%d", id + 1);
++    const char *value = getenv(name);
++    if (value && *value) {
++        char *end = NULL;
++        long port = strtol(value, &end, 10);
++        if (end != value && *end == '\0' && port > 0 && port <= 65535) {
++            return (unsigned)port;
++        }
++        fprintf(stderr, "[SITL] %s must be a port number, not \"%s\"\n", name, value);
++        exit(1);
++    }
++    return BASE_PORT + id + 1;
++}
++
+ static const struct serialPortVTable tcpVTable; // Forward
+ static tcpPort_t tcpSerialPorts[SERIAL_PORT_COUNT];
+ static bool tcpPortInitialized[SERIAL_PORT_COUNT];
+@@ -116,10 +133,11 @@ static tcpPort_t* tcpReconfigure(tcpPort_t *s, int id)
+     dyad_setNoDelay(s->serv, 1);
+     dyad_addListener(s->serv, DYAD_EVENT_ACCEPT, onAccept, s);
+ 
+-    if (dyad_listenEx(s->serv, NULL, BASE_PORT + id + 1, 10) == 0) {
+-        fprintf(stderr, "bind port %u for UART%u\n", (unsigned)BASE_PORT + id + 1, (unsigned)id + 1);
++    const unsigned port = tcpUartPort(id);
++    if (dyad_listenEx(s->serv, "127.0.0.1", port, 10) == 0) {
++        fprintf(stderr, "bind port %u for UART%u\n", port, (unsigned)id + 1);
+     } else {
+-        fprintf(stderr, "bind port %u for UART%u failed!!\n", (unsigned)BASE_PORT + id + 1, (unsigned)id + 1);
++        fprintf(stderr, "bind port %u for UART%u failed!!\n", port, (unsigned)id + 1);
+     }
+     return s;
+ }
+@@ -255,6 +273,12 @@ void tcpDataOut(tcpPort_t *instance)
+ void tcpDataIn(tcpPort_t *instance, uint8_t* ch, int size)
+ {
+     tcpPort_t *s = (tcpPort_t *)instance;
++    if (s->port.rxCallback) {
++        while (size--) {
++            s->port.rxCallback(*(ch++), s->port.rxCallbackData);
++        }
++        return;
++    }
+     pthread_mutex_lock(&s->rxLock);
+ 
+     while (size--) {
+diff --git a/src/main/io/gps_virtual.c b/src/main/io/gps_virtual.c
+index ef0fd81..abd4b3b 100644
+--- a/src/main/io/gps_virtual.c
++++ b/src/main/io/gps_virtual.c
+@@ -58,6 +58,15 @@ void setVirtualGPS(double latitude, double longitude, double altiutude, double s
+     __atomic_store_n(&updateCount, next, __ATOMIC_RELEASE);
+ }
+ 
++void setVirtualGPSNoFix(void)
++{
++    // A report with no satellites: same zeros as the scripted drone with fix false; publishing the count still counts as a report.
++    gpsVirtualData = (gpsSolutionData_t){0};
++
++    const uint32_t next = __atomic_load_n(&updateCount, __ATOMIC_RELAXED) + 1;
++    __atomic_store_n(&updateCount, next, __ATOMIC_RELEASE);
++}
++
+ void getVirtualGPS(gpsSolutionData_t *gpsSolData)
+ {
+     *gpsSolData = gpsVirtualData;
+diff --git a/src/main/io/gps_virtual.h b/src/main/io/gps_virtual.h
+index 6ece7cf..9c684f9 100644
+--- a/src/main/io/gps_virtual.h
++++ b/src/main/io/gps_virtual.h
+@@ -23,5 +23,6 @@
+ 
+ #include "io/gps.h"
+ void setVirtualGPS(double latitude, double longitude, double altiutude, double velocity, double velocity3D, double course, double velNorth, double velEast, double velDown);
++void setVirtualGPSNoFix(void);
+ void getVirtualGPS(gpsSolutionData_t *gpsSolData);
+ uint32_t getVirtualGPSUpdateCount(void);
+diff --git a/src/main/sensors/barometer.c b/src/main/sensors/barometer.c
+index 5a739c0..da5ab10 100644
+--- a/src/main/sensors/barometer.c
++++ b/src/main/sensors/barometer.c
+@@ -389,7 +389,8 @@ void baroInit(void)
+ #ifndef USE_VIRTUAL_BARO
+     baroReady = baroDetect(&baro.dev, barometerConfig()->baro_hardware);
+ #else
+-    baroReady = baroDetect(&baro.dev, BARO_VIRTUAL);
++    // tgemu: baro_hardware = NONE also turns the simulator's virtual barometer off.
++    baroReady = barometerConfig()->baro_hardware == BARO_NONE ? false : baroDetect(&baro.dev, BARO_VIRTUAL);
+ #endif
+ }
+ 
+diff --git a/src/platform/SIMULATOR/mk/SITL.mk b/src/platform/SIMULATOR/mk/SITL.mk
+index d1288e2..db34ec0 100644
+--- a/src/platform/SIMULATOR/mk/SITL.mk
++++ b/src/platform/SIMULATOR/mk/SITL.mk
+@@ -29,7 +29,6 @@ ARM_SDK_PREFIX  =
+ MCU_EXCLUDES = \
+         drivers/rx/rx_xn297.c \
+         drivers/display_ug2864hsweg01.c \
+-        telemetry/crsf.c \
+         telemetry/ghst.c \
+         telemetry/srxl.c \
+         io/displayport_oled.c
+diff --git a/src/platform/SIMULATOR/sitl.c b/src/platform/SIMULATOR/sitl.c
+index a24de36..0139685 100644
+--- a/src/platform/SIMULATOR/sitl.c
++++ b/src/platform/SIMULATOR/sitl.c
+@@ -38,6 +38,7 @@
+ #include "drivers/motor_impl.h"
+ #include "drivers/serial.h"
+ #include "drivers/serial_tcp.h"
++#include "drivers/persistent.h"
+ #include "drivers/system.h"
+ #include "drivers/time.h"
+ #include "drivers/usb_io.h"
+@@ -104,6 +105,7 @@ static bool fdm_received = false;
+ 
+ static struct timespec start_time;
+ static double simRate = 1.0;
++static pthread_mutex_t timeLock = PTHREAD_MUTEX_INITIALIZER;
+ static sitlRateEstimator_t simRateEstimator;
+ static pthread_t tcpWorker, udpWorker, udpWorkerRC;
+ static bool workerRunning = true;
+@@ -207,6 +209,21 @@ static void gpxTrackClose(void)
+ #define PORT_STATE      9003    // In
+ #define PORT_RC         9004    // In
+ 
++static int envPort(const char *name, int fallback)
++{
++    const char *value = getenv(name);
++    if (!value || !*value) {
++        return fallback;
++    }
++    char *end = NULL;
++    long port = strtol(value, &end, 10);
++    if (end == value || *end != '\0' || port <= 0 || port > 65535) {
++        fprintf(stderr, "[SITL] %s must be a port number, not \"%s\"\n", name, value);
++        exit(1);
++    }
++    return (int)port;
++}
++
+ int targetParseArgs(int argc, char * argv[])
+ {
+     for (int i = 1; i < argc; i++) {
+@@ -417,7 +434,7 @@ static void updateState(const fdm_packet* pkt)
+     // in fdm_packet — left as a follow-up.
+     static double originLat = 0, originLon = 0;
+     static bool gpsOriginSet = false;
+-    if (!gpsOriginSet) {
++    if (!gpsOriginSet && fabs(latitude) <= 90.0 && fabs(longitude) <= 180.0) {
+         originLat = latitude;
+         originLon = longitude;
+         gpsOriginSet = true;
+@@ -441,7 +458,10 @@ static void updateState(const fdm_packet* pkt)
+     // Out-of-range lat/lon is a test-harness sentinel for GPS loss: skip the
+     // update so the virtual GPS goes stale. Kept as a range check because
+     // -ffast-math folds isnan() to false. Real bridges send valid coordinates.
+-    if (fabs(latitude) <= 90.0 && fabs(longitude) <= 180.0) {
++    // Latitude 91 is the tgemu sentinel for a GPS that talks without satellites (fix false).
++    if (latitude == 91.0) {
++        setVirtualGPSNoFix();
++    } else if (fabs(latitude) <= 90.0 && fabs(longitude) <= 180.0) {
+         setVirtualGPS(correctedLat, correctedLon, altitude, speed, speed3D, course,
+                       pkt->velocity_xyz[1], pkt->velocity_xyz[0], -pkt->velocity_xyz[2]);
+     }
+@@ -461,7 +481,9 @@ static void updateState(const fdm_packet* pkt)
+ #endif
+ 
+     const double deltaReal = (realtime_now - last_realtime) * 1e-6;
++    pthread_mutex_lock(&timeLock);
+     sitlRateEstimatorUpdate(&simRateEstimator, deltaSim, deltaReal, &simRate);
++    pthread_mutex_unlock(&timeLock);
+ 
+     last_timestamp = pkt->timestamp;
+     last_realtime = realtime_now;
+@@ -592,17 +614,22 @@ void systemInit(void)
+         exit(1);
+     }
+ 
+-    ret = udpInit(&pwmLink, simulator_ip, PORT_PWM, false);
+-    printf("[SITL] init PwmOut UDP link to gazebo %s:%d...%d\n", simulator_ip, PORT_PWM, ret);
++    const int portPwm = envPort("SITL_UDP_PWM", PORT_PWM);
++    const int portPwmRaw = envPort("SITL_UDP_PWM_RAW", PORT_PWM_RAW);
++    const int portState = envPort("SITL_UDP_STATE", PORT_STATE);
++    const int portRc = envPort("SITL_UDP_RC", PORT_RC);
++
++    ret = udpInit(&pwmLink, simulator_ip, portPwm, false);
++    printf("[SITL] init PwmOut UDP link to gazebo %s:%d...%d\n", simulator_ip, portPwm, ret);
+ 
+-    ret = udpInit(&pwmRawLink, simulator_ip, PORT_PWM_RAW, false);
+-    printf("[SITL] init PwmOut UDP link to RF9 %s:%d...%d\n", simulator_ip, PORT_PWM_RAW, ret);
++    ret = udpInit(&pwmRawLink, simulator_ip, portPwmRaw, false);
++    printf("[SITL] init PwmOut UDP link to RF9 %s:%d...%d\n", simulator_ip, portPwmRaw, ret);
+ 
+-    ret = udpInit(&stateLink, NULL, PORT_STATE, true);
+-    printf("[SITL] start UDP server @%d...%d\n", PORT_STATE, ret);
++    ret = udpInit(&stateLink, NULL, portState, true);
++    printf("[SITL] start UDP server @%d...%d\n", portState, ret);
+ 
+-    ret = udpInit(&rcLink, NULL, PORT_RC, true);
+-    printf("[SITL] start UDP server for RC input @%d...%d\n", PORT_RC, ret);
++    ret = udpInit(&rcLink, NULL, portRc, true);
++    printf("[SITL] start UDP server for RC input @%d...%d\n", portRc, ret);
+ 
+     ret = pthread_create(&udpWorker, NULL, udpThread, NULL);
+     if (ret != 0) {
+@@ -680,10 +707,12 @@ uint64_t micros64(void)
+ {
+     static uint64_t last = 0;
+     static uint64_t out = 0;
+-    uint64_t now = nanos64_real();
+ 
++    pthread_mutex_lock(&timeLock);
++    uint64_t now = nanos64_real();
+     out += (now - last) * simRate;
+     last = now;
++    pthread_mutex_unlock(&timeLock);
+ 
+     return out / 1000;
+ }
+@@ -692,10 +721,12 @@ uint64_t millis64(void)
+ {
+     static uint64_t last = 0;
+     static uint64_t out = 0;
+-    uint64_t now = nanos64_real();
+ 
++    pthread_mutex_lock(&timeLock);
++    uint64_t now = nanos64_real();
+     out += (now - last) * simRate;
+     last = now;
++    pthread_mutex_unlock(&timeLock);
+ 
+     return out / (1000 * 1000);
+ }
+@@ -705,6 +736,32 @@ uint32_t micros(void)
+     return micros64() & 0xFFFFFFFF;
+ }
+ 
++static uint32_t persistentRegs[PERSISTENT_OBJECT_COUNT];
++
++void persistentObjectInit(void)
++{
++    memset(persistentRegs, 0, sizeof(persistentRegs));
++}
++
++uint32_t persistentObjectRead(persistentObjectId_e id)
++{
++    return id < PERSISTENT_OBJECT_COUNT ? persistentRegs[id] : 0;
++}
++
++void persistentObjectWrite(persistentObjectId_e id, uint32_t value)
++{
++    if (id < PERSISTENT_OBJECT_COUNT) {
++        persistentRegs[id] = value;
++    }
++}
++
++uint8_t atomic_BASEPRI;  // software BASEPRI for ATOMIC_BLOCK in build/atomic.h
++
++timeUs_t microsISR(void)
++{
++    return micros();
++}
++
+ uint32_t millis(void)
+ {
+     return millis64() & 0xFFFFFFFF;
+diff --git a/src/platform/SIMULATOR/sitl_attitude.h b/src/platform/SIMULATOR/sitl_attitude.h
+index da72433..5e54714 100644
+--- a/src/platform/SIMULATOR/sitl_attitude.h
++++ b/src/platform/SIMULATOR/sitl_attitude.h
+@@ -43,8 +43,17 @@ static inline void sitlGazeboAttitudeQuat(const double qPlugin[4], float att[4])
+     static const float k = 0.70710678f; // cos(pi/4) = sin(pi/4)
+ 
+     // Rz(-pi/2) = (k, 0, 0, -k), multiplied on the left of M
++#if defined(SITL_HARNESS_FRAMES)
++    // tgemu: parts/flight_quad.py sends the attitude turned by Rz(-90), as
++    // Gazebo did before #16017, so undo it with Rz(+90).
++    att[0] = k * (mW - mZ);
++    att[1] = k * (mX - mY);
++    att[2] = k * (mY + mX);
++    att[3] = k * (mZ + mW);
++#else
+     att[0] = k * (mW + mZ);
+     att[1] = k * (mX + mY);
+     att[2] = k * (mY - mX);
+     att[3] = k * (mZ - mW);
++#endif
+ }
+diff --git a/src/platform/SIMULATOR/sitl_gyro.h b/src/platform/SIMULATOR/sitl_gyro.h
+index 0c1e10e..351c71b 100644
+--- a/src/platform/SIMULATOR/sitl_gyro.h
++++ b/src/platform/SIMULATOR/sitl_gyro.h
+@@ -44,7 +44,12 @@ static inline void sitlGyroBodyFromSim(const double rpy[3], double *roll, double
+ {
+     *roll  =  rpy[0];
+     *pitch = -rpy[1];
++#if defined(SITL_HARNESS_FRAMES)
++    // tgemu: parts/flight_quad.py sends the frames that Gazebo had before #16017.
++    *yaw   = rpy[2];
++#else
+     *yaw   = -rpy[2];
++#endif
+ }
+ 
+ // Map a simulator accelerometer sample (m/s^2, specific force) onto Betaflight's
+@@ -59,7 +64,12 @@ static inline void sitlGyroBodyFromSim(const double rpy[3], double *roll, double
+ // is left unchanged.
+ static inline void sitlAccBodyFromSim(const double acc[3], bool gazeboBridge, double *x, double *y, double *z)
+ {
++#if defined(SITL_HARNESS_FRAMES)
++    (void)gazeboBridge;
++    *x = -acc[0];
++#else
+     *x = gazeboBridge ? acc[0] : -acc[0];
++#endif
+     *y = -acc[1];
+     *z = -acc[2];
+ }
+diff --git a/src/platform/SIMULATOR/target/SITL/target.h b/src/platform/SIMULATOR/target/SITL/target.h
+index f05eb5a..8d3dad2 100644
+--- a/src/platform/SIMULATOR/target/SITL/target.h
++++ b/src/platform/SIMULATOR/target/SITL/target.h
+@@ -140,8 +140,6 @@
+ #undef USE_OSD
+ #undef USE_RX_PPM
+ #undef USE_RX_PWM
+-#undef USE_SERIALRX
+-#undef USE_SERIALRX_CRSF
+ #undef USE_SERIALRX_GHST
+ #undef USE_SERIALRX_IBUS
+ #undef USE_SERIALRX_SBUS
+@@ -155,7 +153,6 @@
+ #undef USE_TELEMETRY_SMARTPORT
+ #undef USE_RESOURCE_MGMT
+ #undef USE_CMS
+-#undef USE_TELEMETRY_CRSF
+ #undef USE_TELEMETRY_GHST
+ #undef USE_TELEMETRY_IBUS
+ #undef USE_TELEMETRY_JETIEXBUS
+@@ -173,6 +170,14 @@
+ #undef USE_I2C
+ #undef USE_SPI
+ 
++#define USE_SERIALRX
++#define USE_SERIALRX_CRSF
++#define USE_TELEMETRY
++#define USE_TELEMETRY_CRSF
++// What common_pre.h:513-526 sets for a target whose serial RX is chosen before it; SITL picks CRSF here.
++#define USE_CRSF_V3
++#define USE_CRSF_ACCGYRO_TELEMETRY
++
+ #define TARGET_FLASH_SIZE 2048
+ 
+ #define DEFIO_NO_PORTS   // suppress 'no pins defined' warning
+diff --git a/src/platform/SIMULATOR/udplink.c b/src/platform/SIMULATOR/udplink.c
+index 21658f6..baf74a7 100644
+--- a/src/platform/SIMULATOR/udplink.c
++++ b/src/platform/SIMULATOR/udplink.c
+@@ -31,7 +31,7 @@ int udpInit(udpLink_t* link, const char* addr, int port, bool isServer)
+     link->port = port;
+ 
+     if (addr == NULL) {
+-        link->si.sin_addr.s_addr = htonl(INADDR_ANY);
++        link->si.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+     }else{
+         link->si.sin_addr.s_addr = inet_addr(addr);
+     }

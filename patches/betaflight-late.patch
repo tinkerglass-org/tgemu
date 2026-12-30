@@ -1,0 +1,16 @@
+--- a/src/main/scheduler/scheduler.c
++++ b/src/main/scheduler/scheduler.c
+@@ -546,7 +546,13 @@
+              * task is non-deterministic
+              * Recover as best we can, advancing scheduling by a whole number of cycles
+              */
++#if defined(SIMULATOR_BUILD)
++            // tgemu: the cycle that is due now, not the next one. That one starts within a window of 12 us, and the main loop of
++            // SITL sleeps 50 us and more between two looks: it missed it again and again, for up to 0.5 s without any motor output.
++            nextTargetCycles += desiredPeriodCycles * (schedLoopRemainingCycles / -desiredPeriodCycles);
++#else
+             nextTargetCycles += desiredPeriodCycles * (1 + (schedLoopRemainingCycles / -desiredPeriodCycles));
++#endif
+             schedLoopRemainingCycles = cmpTimeCycles(nextTargetCycles, nowCycles);
+         }
+ 

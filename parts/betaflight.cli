@@ -1,0 +1,18 @@
+feature -RX_UDP
+feature RX_SERIAL
+feature GPS
+feature TELEMETRY
+set rx_uart = UART1
+set serialrx_provider = CRSF
+set serialrx_halfduplex = OFF
+set gps_provider = VIRTUAL
+set mag_hardware = NONE
+set pwr_on_arm_grace = 0
+set small_angle = 180
+set baro_hardware = VIRTUAL
+set acc_lpf_hz = 125
+set msp_1_uart = UART2
+set msp_1_baud = 115200
+aux 0 0 0 1700 2100 0 0
+aux 1 1 2 1700 2100 0 0
+save

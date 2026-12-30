@@ -1,0 +1,26 @@
+--- a/src/main/io/gps_virtual.c
++++ b/src/main/io/gps_virtual.c
+@@ -21,6 +21,7 @@
+ 
+ #include <stdbool.h>
+ #include <stdint.h>
++#include <stdio.h>
+ 
+ #include "platform.h"
+ 
+@@ -37,7 +38,14 @@
+     // reads on the main loop. Populate the struct fully first, then publish by
+     // release-storing the incremented counter: a reader that acquire-loads the
+     // new count is then guaranteed to see the complete data.
+-    gpsVirtualData.numSat = 12;    // satellites_in_view
++    // tgemu soak: tg_sats in the working directory says how many satellites; absent: 12.
++    int numSat = 12;
++    FILE *f = fopen("tg_sats", "r");
++    if (f) {
++        if (fscanf(f, "%d", &numSat) != 1 || numSat < 0 || numSat > 64) numSat = 12;
++        fclose(f);
++    }
++    gpsVirtualData.numSat = numSat;
+     gpsVirtualData.acc.hAcc = 500; // horizontal_pos_accuracy - convert cm to mm
+     gpsVirtualData.acc.vAcc = 500; // vertical_pos_accuracy - convert cm to mm
+     gpsVirtualData.acc.sAcc = 400; // horizontal_vel_accuracy - convert cm to mm

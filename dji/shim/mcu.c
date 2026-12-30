@@ -57,6 +57,23 @@ static int is_prog(const char *want) {
     return *cache;
 }
 
+/* TinkerGlass's own programs (the UI, tgd, the hub and mods) get the fake DUSS below; every DJI service gets the real
+ * libduml_frwk.so implementation, so that services in the sandbox can find each other and initialise the HAL lock. */
+static int tg_process(void) {
+    static int cached = -1;
+    if (cached >= 0) return cached;
+    cached = 0;
+    char buf[512];
+    int fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    buf[n] = 0;
+    cached = strstr(buf, "tinkerglass") != NULL || strstr(buf, "/mods/") != NULL || strstr(buf, "dji_glasses") != NULL;
+    return cached;
+}
+
 /* tgd clears LD_PRELOAD before starting the hub and link (tgd/cores.c spawn).
  * Keep our MCU shim in the hub (and its --imu-helper child) so its dlopen of
  * libduml_frwk.so below sees the sandbox implementation. */
@@ -124,13 +141,23 @@ static void *feeder(void *arg) {
 }
 
 EXPORT int duss_sketch_initialize(void *attr) {
-    (void)attr;
+    if (!tg_process()) {
+        static int (*real)(void *);
+        if (!real) real = (int (*)(void *))dlsym(RTLD_NEXT, "duss_sketch_initialize");
+        if (real) return real(attr);
+    }
     return 0;
 }
 
 EXPORT const char *duss_sketch_get_config_file_name(void) { return "/system/etc/dji.json"; }
 
 EXPORT int duss_mb_create_route_table(const char *cfg, const char *service, const char *role, uint16_t *host, void *rt) {
+    if (!tg_process()) {
+        static int (*real)(const char *, const char *, const char *, uint16_t *, void *);
+        if (!real)
+            real = (int (*)(const char *, const char *, const char *, uint16_t *, void *))dlsym(RTLD_NEXT, "duss_mb_create_route_table");
+        if (real) return real(cfg, service, role, host, rt);
+    }
     (void)cfg;
     (void)rt;
     uint16_t h = 0;
@@ -141,9 +168,24 @@ EXPORT int duss_mb_create_route_table(const char *cfg, const char *service, cons
     return 0;
 }
 
-EXPORT void duss_mb_destroy_route_table(void *rt) { (void)rt; }
+EXPORT void duss_mb_destroy_route_table(void *rt) {
+    if (!tg_process()) {
+        static void (*real)(void *);
+        if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "duss_mb_destroy_route_table");
+        if (real) {
+            real(rt);
+            return;
+        }
+    }
+    (void)rt;
+}
 
 EXPORT int duss_event_create_client(void *rt, uint16_t host, void *a1, void *a2, void *unused, void **out) {
+    if (!tg_process()) {
+        static int (*real)(void *, uint16_t, void *, void *, void *, void **);
+        if (!real) real = (int (*)(void *, uint16_t, void *, void *, void *, void **))dlsym(RTLD_NEXT, "duss_event_create_client");
+        if (real) return real(rt, host, a1, a2, unused, out);
+    }
     (void)rt;
     (void)a1;
     (void)a2;
@@ -153,11 +195,21 @@ EXPORT int duss_event_create_client(void *rt, uint16_t host, void *a1, void *a2,
 }
 
 EXPORT int duss_event_start_client(void *client) {
+    if (!tg_process()) {
+        static int (*real)(void *);
+        if (!real) real = (int (*)(void *))dlsym(RTLD_NEXT, "duss_event_start_client");
+        if (real) return real(client);
+    }
     (void)client;
     return 0;
 }
 
 EXPORT int duss_event_send_sync_v2(void *client, duss_msg_t *msg, uint32_t timeout_us, void *resp, uint32_t *resp_len) {
+    if (!tg_process()) {
+        static int (*real)(void *, duss_msg_t *, uint32_t, void *, uint32_t *);
+        if (!real) real = (int (*)(void *, duss_msg_t *, uint32_t, void *, uint32_t *))dlsym(RTLD_NEXT, "duss_event_send_sync_v2");
+        if (real) return real(client, msg, timeout_us, resp, resp_len);
+    }
     (void)client;
     (void)timeout_us;
     if (resp && resp_len) {
@@ -181,6 +233,11 @@ EXPORT int duss_event_send_sync_v2(void *client, duss_msg_t *msg, uint32_t timeo
 }
 
 EXPORT int duss_event_register_dynamic_command_with_user_data(void *client, int cmd_set, uint32_t cmd_id, void *desc) {
+    if (!tg_process()) {
+        static int (*real)(void *, int, uint32_t, void *);
+        if (!real) real = (int (*)(void *, int, uint32_t, void *))dlsym(RTLD_NEXT, "duss_event_register_dynamic_command_with_user_data");
+        if (real) return real(client, cmd_set, cmd_id, desc);
+    }
     if (cmd_set != 0x15 || cmd_id != 0x32 || !desc) return -1;
     duss_cmd_desc_t *d = (duss_cmd_desc_t *)desc;
     pthread_mutex_lock(&g_mu);

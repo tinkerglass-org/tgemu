@@ -35,9 +35,10 @@ art = "goggles"
 runs = [
   ["TinkerGlass and its mods", "compiled for x86, in Linux namespaces"],
   ["DJI's menus (optional)", "in qemu, from the firmware of your goggles"],
+  ["DJI's services (optional)", "config store, system, ar_home and charger in qemu"],
 ]
 imitated = [
-  ["DJI's menus and OSD", "goggles/ui draws a few simple ones"],
+  ["DJI's menus and OSD", "goggles/ui draws a few simple ones; dji/ runs DJI's own"],
   ["Android start-up", "goggles/init.py"],
   ["Flash, power cuts", "goggles/flash.c forgets what was not synced"],
   ["Wi-Fi card", "goggles/ui/wifi_card.c"],

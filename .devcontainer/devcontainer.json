@@ -1,0 +1,15 @@
+{
+  "name": "tgemu",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "flyer",
+  "runArgs": [
+    "--security-opt=seccomp=unconfined",
+    "--security-opt=apparmor=unconfined",
+    "--security-opt=systempaths=unconfined",
+    "--device=/dev/fuse",
+    "--shm-size=1g",
+    "--init"
+  ],
+  "postCreateCommand": "./tgemu setup",
+  "forwardPorts": [8178, 8179]
+}

@@ -81,9 +81,9 @@ version = "2.12.6"
 licence = "GPL-2.0"
 why = "EdgeTX, for the RadioMaster TX15"
 
+# Not published yet: local.toml names its checkout. The board scenarios were last run with its commit adc3e30d1aead95a3ccc5daa54d89c57d011822e.
 [source.board]
-url = "https://github.com/tinkerglass-org/tx15-screen-bridge"
-commit = "adc3e30d1aead95a3ccc5daa54d89c57d011822e"
+url = ""
 licence = "AGPL-3.0-or-later"
 why = "the ESP32 bridge's own firmware between the TX15's USB port and the goggles' Wi-Fi"
 

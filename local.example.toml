@@ -14,9 +14,13 @@
 
 # Home HUD and Radio Screen, when their checkouts are here: ./tgemu setup dji puts them into DJI's own UI too.
 # [source.homehud]
-# path = "~/git/ai/tinkerglass-mod-homehud"
+# path = "~/src/tinkerglass-mod-homehud"
 # [source.txscreen]
-# path = "~/git/ai/tinkerglass-mod-txscreen"
+# path = "~/src/tinkerglass-mod-txscreen"
+
+# The ESP32 board's firmware (docs/board.md), which is not published yet.
+# [source.board]
+# path = "~/src/tx15-screen-bridge"
 
 # DJI's own UI (docs/dji.md): the firmware of your goggles (default: work/firmware/1600), and an adb that is not in PATH.
 # [dji]

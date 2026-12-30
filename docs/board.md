@@ -1,19 +1,21 @@
 # The ESP32 board
 
-The TX15 screen bridge's firmware between the radio's USB port and the goggles' Wi-Fi. Its sources are fetched at the commit in
-[sources.toml](../sources.toml); on the PC its ESP-IDF calls, flash, bootloader and Wi-Fi events are stood in for by
-[parts/board/sim.c](../parts/board/sim.c), and mbedtls supplies SHA-256.
+The TX15 screen bridge's firmware between the radio's USB port and the goggles' Wi-Fi. Its sources are not published yet: name a checkout as
+`[source.board]` in `local.toml` ([local.example.toml](../local.example.toml)). On the PC [parts/board/sim.c](../parts/board/sim.c) stands in for
+ESP-IDF, the flash, the bootloader and the Wi-Fi events, and mbedtls supplies SHA-256.
 
 ```sh
 ./tgemu setup board
 ./tgemu check board           # the stand-in radio, USB, ESP32 firmware and Wi-Fi, each link cut in turn
 ./tgemu check board-elrs      # real ExpressLRS, the board firmware and the goggles
-./tgemu check board-edgetx    # real EdgeTX's screen and telemetry stream over USB, and the board firmware
-./tgemu test board            # the firmware's own contract: USB, Wi-Fi joins, resets and a busy screen
+./tgemu check board-edgetx    # EdgeTX's screen and its telemetry over USB, and the board firmware
+./tgemu test board            # the firmware alone: USB, Wi-Fi joins, resets and a busy screen
 ```
 
 `radio = "relay"` or `radio = "edgetx"` and `board = "esp32"` put the real firmware in a run. `board = "forward"` is the stand-in that copies
-each telemetry packet from USB to one UDP datagram for the goggles. EdgeTX's simulator listens on the run's USB port (`TGEMU_USB`) and
-streams the same `E S` screen packets, STATE and CRSF telemetry as the bridge expects. The module's own Wi-Fi bypass is off in a board
-scenario: the bridge carries the telemetry to the goggles' port 14550, and the board's STATE datagrams go to port 14561. Its picture TCP
-stream is not connected to a Radio Screen mod in this emulator yet; the board part counts the picture bytes it receives for the tests.
+each telemetry packet from USB to one UDP datagram for the goggles. With EdgeTX,
+`parts/edgetx/tgemu_radio.cpp` listens on the run's USB port (`TGEMU_USB`) and makes the `E S` packets that the bridge expects from EdgeTX's
+screen and telemetry; the pinned EdgeTX has no such stream itself.
+
+In a board scenario the module does not send to the goggles: the board's telemetry datagrams (port 14550) do. Its STATE datagrams (port 14561)
+are dropped, and its picture (TCP, port 14560) is only counted, as `board_picture` in the log: neither reaches a Radio Screen mod.

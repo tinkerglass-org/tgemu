@@ -96,8 +96,13 @@ int screen_timing(int *h, int *v) {
     (void)h, (void)v;
     return -1;
 }
+#ifdef TGEMU_ANALOG_UPSTREAM
+int screen_stop(int h, int v) {
+#else
 int screen_stop(int h, int v, int pal) {
-    (void)h, (void)v, (void)pal;
+    (void)pal;
+#endif
+    (void)h, (void)v;
     return -1;
 }
 int screen_start(void) { return -1; }
@@ -276,8 +281,13 @@ static void words(char *text, air_conf *c) {
 static void settings(const char *path, uint32_t *flags) {
     static analog_settings_t set;
     settings_read(path, &set);
+#ifdef TGEMU_ANALOG_UPSTREAM
+    settings_apply(&set, &D.despike, &D.steady_black, &g_calm, &g_lowpass, &g_follow, &D.flywheel, &g_hold_lost, &g_grain);
+    D.xc_on = set.cross_colour; /* as view.c's main() sets it, which is not run here */
+#else
     settings_apply(&set, &D.despike, &D.steady_black, &g_calm, &g_lowpass, &g_follow, &D.flywheel, &g_hold_lost, &g_picture_calm,
                    &D.chroma_lp, &D.film, &D.tune);
+#endif
     D.no_weak = !set.weak_picture;
     D.late_core = g_calm;
     *flags = (set.wide ? RADIO_FLAGS_20 : RADIO_FLAGS) |
@@ -374,7 +384,16 @@ int main(int argc, char **argv) {
         const uint64_t c0 = now_us();
         if (capture) {
             if (fread(&r.u.h, sizeof r.u.h, 1, capture) != 1) break;
+#ifdef TGEMU_ANALOG_UPSTREAM
+            /* iqp_payload_bytes() of the fork: upstream has no such call, and records and replays one-byte phase frames only */
+            const uint32_t fm = r.u.h.fmt & IQP_FMT_MASK, n = r.u.h.n;
+            const uint32_t pl = fm == IQP_FMT_IQ8X4      ? 8u * n
+                                : fm == IQP_FMT_PH8X2    ? (n ? IQP_PH8X2_PRELUDE : 0) + 2u * n
+                                : fm == IQP_FMT_IQ8_MRC4 ? (n ? IQP_IQ8_MRC4_PRELUDE : 0) + 2u * n
+                                                         : n;
+#else
             const uint32_t pl = iqp_payload_bytes(r.u.h.fmt, r.u.h.n);
+#endif
             if (pl > sizeof r.u.bytes - sizeof r.u.h || fread(r.u.bytes + sizeof r.u.h, 1, pl, capture) != pl) break;
             r.gain = 0, r.led = 1;
             B.now += (double)(r.u.h.n + r.u.h.lost) / RADIO_RATE;

@@ -249,7 +249,7 @@ PARTS = {
     "goggles": Part(
         goggles,
         "the goggles' mod platform with its mods, and what stands in for DJI's side",
-        ("platform",),
+        ("platform", "analog"),  # local.toml can put another Analog mod in place of the platform's
         (
             *C,
             "goggles/CMakeLists.txt",

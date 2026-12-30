@@ -25,6 +25,22 @@ budget JSON has optional `realtime_min` and `cpu_max`; over either exits 1. With
 goggles (1.0 s, IQ8_MRC4, 15.36 MS/s) took an x86 laptop 0.47 to 0.53 s and 0.63 to 0.74 s of CPU: 1.9 to 2.1 times real time, 141 % of a core, in
 the plain C decoder. On the goggles the same code runs NEON and multithreaded, so compare this number only with another from the same PC.
 
+## Upstream's Analog mod
+
+`sources.toml` pins a fork of the mod. To run a commit of
+[upstream's](https://github.com/tinkerglass-org/tinkerglass-mod-analog) instead, name it in `local.toml` and run
+`./tgemu setup analog goggles`:
+
+```toml
+[source.analog]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-analog"
+commit = "aa861f961c38309f946aae69f21e63e66662eec0"   # v0.11.0
+```
+
+The build takes `patches/analog-upstream-x86.patch` when the mod has no `view/iqcap.c`. Upstream has no Audience, so
+`--audience` fails there, and its viewer replays captures of one-byte phase frames only (`antennas=Best one`), not the
+four-antenna streams. CI builds the fork only.
+
 ## In the emulated goggles
 
 `./tgemu goggles` builds the Analog mod too and installs it with the others. Its settings and console pages work, the

@@ -1,0 +1,101 @@
+# What a scenario can put in each place. kind: real, recorded, model or stand-in.
+# name: on the page. needs: what ./tgemu setup has to have built for it. controls: settings the page offers when this one runs. air = true: the radio link is a wire of ours.
+
+[flight.scripted]
+name = "Flight path"
+run = "flight_scripted.py"
+kind = "model"
+controls = ["armed"]
+
+[flight.tour]
+name = "Flight path"
+run = "flight_tour.py"
+kind = "model"
+controls = ["armed"]
+
+[flight.quad]
+name = "Quad"
+run = "flight_quad.py"
+kind = "model"
+controls = ["seed", "yaw0_deg"]
+
+[flight.replay]
+name = "Blackbox log"
+run = "flight_replay.py"
+kind = "recorded"
+
+[drone.schedule]
+name = "Telemetry"
+run = "drone_schedule.py"
+kind = "stand-in"
+controls = ["fix"]
+
+[drone.betaflight]
+name = "Betaflight"
+run = "drone_betaflight.py"
+kind = "real"
+needs = ["betaflight"]
+controls = ["fix"]
+
+[receiver.queue]
+name = "Receiver"
+run = "receiver_queue.py"
+kind = "stand-in"
+air = true
+
+[receiver.elrs]
+name = "ELRS receiver"
+run = "receiver_elrs.py"
+kind = "real"
+needs = ["elrs"]
+
+[module.plain]
+name = "Transmitter"
+run = "module_plain.py"
+kind = "stand-in"
+air = true
+
+[module.elrs]
+name = "ELRS transmitter"
+run = "module_elrs.py"
+kind = "real"
+needs = ["elrs"]
+controls = ["distance", "obstacle"]
+
+[radio.plain]
+name = "Radio"
+run = "radio_plain.py"
+kind = "stand-in"
+controls = ["ratio"]
+
+[radio.edgetx]
+name = "EdgeTX"
+run = "radio_edgetx.py"
+kind = "real"
+needs = ["edgetx"]
+controls = ["ratio"]
+
+[goggles.home]
+name = "Goggles"
+run = "goggles_home.py"
+kind = "stand-in"
+
+[goggles.platform]
+name = "TinkerGlass"
+run = "goggles_platform.py"
+kind = "real"
+needs = ["goggles"]
+
+[camera.world]
+name = "Camera"
+run = "camera_world.py"
+kind = "model"
+needs = ["camera"]
+
+[camera.analog]
+name = "Camera, Analog"
+run = "camera_analog.py"
+kind = "real"
+needs = ["camera", "analog"]
+controls = ["vtx_on", "vtx", "antennas", "weak_recovery"]
+set = { vtx = "25 mW", vtx_on = true, antennas = "All four", weak_recovery = false }

@@ -21,7 +21,7 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 | Runs | TinkerGlass (launcher, console, hub) and its mods, compiled for a PC from the same sources |
 | Imitated | DJI's UI, start-up, screen, buttons, head sensor, flash |
 | Changed | the few lines in `patches/goggles-x86.patch` and `patches/analog-x86.patch` |
-| Not there | DJI's video link; the Analog mod's receive path from a real radio (a recording plays there: `./tgemu goggles analog FILE.iqp`) |
+| Not there | DJI's video link; the Analog mod's radio is a recording or the made-up 5.8 GHz air (`./tgemu goggles analog FILE.iqp`, `--air`) |
 
 ## Performance
 
@@ -31,6 +31,7 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 ./tgemu goggles perf --save base.json --budget budget.json   # exit code 1 over budget
 ./tgemu goggles validate FOLDER --budget budget.json         # build, install, settings, page, perf, stop/start
 ./tgemu goggles analog FILE.iqp --seconds 4 --snap out.jpg    # Analog mod menu, channel list and viewer on a recording
+./tgemu goggles analog --air --search --audience               # the Analog mod's radio path on the made-up air
 ```
 
 `perf` samples the processes of one emulated pair of goggles from outside and groups them by the mod or platform part. It
@@ -41,7 +42,8 @@ button takes to change the picture. The same `dd | sha256sum` benchmark on the e
 and per part under `parts` (`required`: false when a mod need not run).
 
 Limits: the estimate is one CPU-bound integer benchmark, not each mod's NEON code; an x86 PC's cache, memory and scheduling
-are its own. The emulator still does not model heat or battery life, and the memory limit is not the goggles' 450 MB unless
+are its own. Analog's `--air` mode also counts the simulated transmitter and air in its CPU; a capture replay measures the
+decoder alone. The emulator still does not model heat or battery life, and the memory limit is not the goggles' 450 MB unless
 a case sets it (see `goggles/cases.py`).
 
 ## Faults

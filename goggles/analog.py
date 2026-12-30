@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Runs the Analog mod in emulated goggles on a recorded receive stream, through the mod's own menu and viewer.
+"""Runs the Analog mod in emulated goggles on a recorded receive stream or the made-up 5.8 GHz air, through its own menu and viewer.
 
   ./tgemu goggles analog FILE.iqp [--seconds N] [--snap FILE] [--budget FILE] [--json]
+  ./tgemu goggles analog --air [--air-set KEY=VALUE ...] [--seconds N] [--snap FILE] [--budget FILE] [--json]
 
-The capture is put where the x86 Analog mod's service looks for one (data/analog/capture.iqp, patches/analog-x86.patch).
-The stock UI is driven as a user would: Menu, Aircraft, down to ANALOG, OK; the mod opens its channel list, a channel is
-picked, its service starts the mod's own analog_view with -r FILE.iqp, and the picture must reach state=viewing, sync=100.
-The performance probe measures the goggles while it plays, and an optional budget file is checked as with `goggles perf`.
+A capture is put where the x86 Analog mod's service looks for one (data/analog/capture.iqp, patches/analog-x86.patch).
+With --air there is none: the x86 radio (analog/native/radio_emu.c) feeds the mod's own viewer, scanner and audience from
+analog/native/air.c, and data/analog/air sets the transmitter (tx_mhz default 5658, channel R1). The stock UI is driven as a
+user would: Menu, Aircraft, down to ANALOG, OK; the mod opens its channel list, a channel is picked, its service starts the
+mod's own analog_view, and the picture must reach state=viewing, sync=100. The performance probe measures the goggles while
+it plays, and an optional budget file is checked as with `goggles perf`. In --air mode the measurement includes the simulated
+radio and air; a capture replay measures the mod's decoder alone.
 """
 
 import argparse
@@ -20,7 +24,10 @@ from goggles.run import WHAT
 from goggles.seen import Failed
 
 CAPTURE_IN = "/data/tinkerglass/data/analog/capture.iqp"
-STATUS = "/data/tinkerglass/data/analog/analog.status"
+ANALOG_DIR = "/data/tinkerglass/data/analog"
+STATUS = f"{ANALOG_DIR}/analog.status"
+CMD = f"{ANALOG_DIR}/analog.cmd"
+SCAN = f"{ANALOG_DIR}/scan-results.txt"
 
 
 def parse_status(text):
@@ -32,13 +39,17 @@ def parse_status(text):
     return out
 
 
-def copy_in(machine, local, inside):
+def write_in(machine, data, inside):
     parent = pathlib.Path(inside).parent
     argv = machine.enter("/system/bin/sh", "-c", f"umask 000; mkdir -p {parent} 2>/dev/null; cat > {inside}")
-    with open(local, "rb") as source:
-        done = subprocess.run(argv, stdin=source, capture_output=True, timeout=120, check=False)
+    done = subprocess.run(argv, input=data, capture_output=True, timeout=120, check=False)
     if done.returncode != 0:
-        raise Failed(f"could not copy {local} into the goggles: {done.stderr.decode(errors='replace')[-200:]}")
+        raise Failed(f"could not write {inside} in the goggles: {done.stderr.decode(errors='replace')[-200:]}")
+
+
+def copy_in(machine, local, inside):
+    with open(local, "rb") as source:
+        write_in(machine, source.read(), inside)
 
 
 def choose_analog(machine):
@@ -76,9 +87,55 @@ def wait_picture(machine, timeout=30):
     raise Failed(f"the analog picture did not start: {last or 'no status'}")
 
 
-def play(machine, capture, seconds, snapshot, budget, report):
-    report["capture"] = str(capture)
-    copy_in(machine, capture, CAPTURE_IN)
+AIR_IN = "/data/tinkerglass/data/analog/air"
+
+
+def search(machine, report):
+    write_in(machine, b"search common\n", CMD)
+    machine.until(lambda: parse_status(machine.read(STATUS)).get("state") == "searched", 30, "the search to finish")
+    hits = []
+    for line in machine.read(SCAN).splitlines():
+        fields = line.split()
+        if len(fields) == 7 and not line.startswith("#") and fields[-1] == "1":
+            hits.append(f"{fields[0]}{fields[1]} {fields[2]} MHz")
+    if not hits:
+        report["faults"].append("search: no channel with video in scan-results.txt")
+    else:
+        report["ok"].append(f"search: found {', '.join(hits)}")
+    # tune back to R1 (5658 MHz), as a pick from the list does, and wait for the picture again
+    write_in(machine, b"set-mode analog band R ch 1 freq 5658\n", CMD)
+    status = wait_picture(machine)
+    report["ok"].append(f"tuned back: state={status.get('state')}, sync={status.get('sync')}, channel={status.get('channel')}")
+
+
+def audience(machine, report):
+    write_in(machine, b"audience start\n", CMD)
+    machine.until(lambda: parse_status(machine.read(STATUS)).get("state") == "audience", 10, "the audience to start")
+    status_file = "/data/tinkerglass/run/analog/audience.status"
+
+    def live():
+        for line in machine.read(status_file).splitlines()[1:]:
+            fields = line.split()
+            if len(fields) >= 6 and fields[4] == "live":
+                return line
+        return None
+
+    line = machine.until(live, 20, "a live tile in the Audience")
+    report["ok"].append(f"audience: {line.strip()}")
+    write_in(machine, b"audience stop\n", CMD)
+    status = wait_picture(machine)
+    report["ok"].append(f"audience back: state={status.get('state')}, sync={status.get('sync')}, channel={status.get('channel')}")
+
+
+def play(machine, capture, air_set, seconds, snapshot, budget, report, run_search=False, run_audience=False):
+    report["capture"] = str(capture) if capture else None
+    machine.sh(f"rm -f {CAPTURE_IN} {AIR_IN}")
+    if capture:
+        copy_in(machine, capture, CAPTURE_IN)
+    else:
+        lines = ["tx_mhz=5658", "ground=0", "scatter=90", "noise_dbm=-97", "power_mw=25", "seed=3", *air_set]
+        write_in(machine, "".join(f"{line}\n" for line in lines).encode(), AIR_IN)
+        report["air"] = lines
     choose_analog(machine)
     status = wait_picture(machine)
     report["status"] = status
@@ -103,21 +160,35 @@ def play(machine, capture, seconds, snapshot, budget, report):
     if budget:
         for line in perf.budget_failures(result, budget):
             report["faults"].append(f"over budget: {line}")
+    if run_search:
+        search(machine, report)
+    if run_audience:
+        audience(machine, report)
 
 
 def command(words):
     from goggles import run as goggles_run
 
     parser = argparse.ArgumentParser(prog="tgemu goggles analog", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("capture", type=pathlib.Path, help="an .iqp recording to replay")
+    parser.add_argument("capture", nargs="?", type=pathlib.Path, help="an .iqp recording to replay")
+    parser.add_argument("--air", action="store_true", help="simulate the 5.8 GHz air instead of replaying a capture")
+    parser.add_argument(
+        "--air-set", action="append", default=[], metavar="KEY=VALUE", help="with --air: change a setting of analog/native/air.c"
+    )
+    parser.add_argument("--search", action="store_true", help="with --air: run the mod's band search and tune back")
+    parser.add_argument("--audience", action="store_true", help="with --air: open the Audience, wait for a live tile, stop it")
     parser.add_argument("--seconds", type=float, default=4.0, help="how long to measure the playing goggles")
     parser.add_argument("--snap", metavar="FILE", help="write a JPEG of the goggles while the picture plays")
     parser.add_argument("--budget", type=pathlib.Path)
     parser.add_argument("--json", action="store_true")
     chosen = parser.parse_args(words)
-    capture = chosen.capture.expanduser().resolve()
-    if not capture.is_file():
+    if bool(chosen.capture) == bool(chosen.air):
+        parser.error("name an .iqp capture or --air")
+    capture = chosen.capture.expanduser().resolve() if chosen.capture else None
+    if capture and not capture.is_file():
         raise SystemExit(f"no such capture: {capture}")
+    if (chosen.air_set or chosen.search or chosen.audience) and not chosen.air:
+        parser.error("--air-set, --search and --audience need --air")
     budget = json.loads(chosen.budget.read_text()) if chosen.budget else None
     report = {"ok": [], "faults": [], "capture": None, "status": {}}
     try:
@@ -125,7 +196,7 @@ def command(words):
             tg.run(machine, "dev", "push", f"--bundle={machine.config.get('bundle', WHAT)}", "--yes", seconds=200)
             machine.until(machine.running, 60, "the mods to run")
             machine.until(machine.healthy, 90, "a healthy session")
-            play(machine, capture, chosen.seconds, chosen.snap, budget, report)
+            play(machine, capture, chosen.air_set, chosen.seconds, chosen.snap, budget, report, chosen.search, chosen.audience)
     except Failed as error:
         report["faults"].append(str(error))
     if chosen.json:

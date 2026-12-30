@@ -7,6 +7,7 @@ The Analog mod's own decoder (`analog/`) runs on a PC in two ways: inside a run'
 ./tgemu run analog                                  # the camera, transmitter, air and the mod's viewer
 ./tgemu run analog --set capture=/path/file.iqp      # a recorded receive stream instead of the air
 ./tgemu goggles analog /path/file.iqp               # the mod in emulated goggles: menu, channel list, viewer, performance
+./tgemu goggles analog --air [--search] [--audience] # the mod's own radio path on the made-up air: tune, search, Audience
 python -m analog.iq inspect /path/file.iqp          # frames, samples, seconds of air, continuity
 python -m analog.iq replay /path/file.iqp           # decode as fast as the PC can: air/wall, CPU share of a core
 python -m analog.iq replay FILE --budget budget.json
@@ -28,16 +29,27 @@ number is a regression check here, not the goggles' CPU load.
 
 `./tgemu goggles` builds the Analog mod too and installs it with the others. Its settings and console pages work, the
 stock Select Aircraft menu has the ANALOG row, and picking it opens the channel list. For x86 builds
-(`patches/analog-x86.patch`), the mod's service uses `data/analog/capture.iqp` when present instead of loading the
-radio's ARM firmware: its own `analog_view -r capture.iqp` plays the recording through the same decoder and panel path.
-The command puts the capture there, drives the menu as a user does, picks channel R1, waits for `state=viewing`,
-`video=1`, `sync=100`, measures CPU, memory and picture updates while it plays, checks an optional budget file, and can
-write a JPEG of the goggles:
+(`patches/analog-x86.patch`), the mod's service and its `view/radio.c` are replaced by `analog/native/radio_emu.c`: the
+mod's own viewer, scanner and Audience keep their real `radio_open`, `radio_tune`, `radio_start` and `radio_next` calls,
+and get frames from the made-up air (`analog/native/air.c`) instead of a Sparrow2 hook on USB. No firmware is loaded,
+the DDR clock and the 2.4 GHz module are left alone, and the radio is always present.
+
+With an `.iqp` file, `data/analog/capture.iqp` makes the service start `analog_view -r capture.iqp`, so the recording
+plays through the same decoder and panel path and performance measures the mod's decoder alone. With `--air` there is
+no capture: `data/analog/air` sets the air (`tx_mhz=5658` default, channel R1, plus any `--air-set KEY=VALUE` of
+`air.c`), and channel changes tune the simulated receiver. `--search` sends the service's `search common` command,
+waits for `state=searched`, requires a hit in `scan-results.txt` and tunes back; `--audience` starts the Audience, waits
+for a live NTSC tile in `audience.status`, stops it and waits for the picture again. In `--air` mode the performance
+probe includes the simulated transmitter and air; use a capture for decoder-only numbers.
+
+The command drives the menu as a user does, picks channel R1, waits for `state=viewing`, `video=1`, `sync=100`,
+measures CPU, memory and picture updates while it plays, checks an optional budget file, and can write a JPEG:
 
 ```sh
 ./tgemu goggles analog /path/file.iqp --seconds 4 --snap playing.jpg --budget budget.json
+./tgemu goggles analog --air --search --audience --seconds 4 --snap playing.jpg --json
 ```
 
-What is still missing: the mod's ARM radio hook and the Sparrow2 receive and tune path (so tuning, search and the
-audience cannot change the radio in emulated goggles), the recorder's picture, and the real goggles' CPU load while
-decoding.
+What is still missing: the ARM radio hook itself (its firmware load, CP offload, fast gain, trim, park and 2.4 GHz
+quiet paths are not run on a PC), the recorder's picture (DJI's media service is not there), and the real goggles' CPU
+load while decoding.

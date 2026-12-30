@@ -50,6 +50,7 @@ PRELOAD = [
     "battery",
     "uav",
     "mcu",
+    "telemetry",
 ]
 KEYS = {"BACK": 158, "OK": 28, "UP": 108, "DOWN": 103, "LEFT": 106, "RIGHT": 105}  # TinkerGlass's contract/device.json, as the UI gets them
 EV_SYN, EV_KEY, EV_ABS = 0, 1, 3

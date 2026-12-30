@@ -23,7 +23,7 @@ def shims(clang):
     shutil.rmtree(SHIMS, ignore_errors=True)
     SHIMS.mkdir(parents=True)
     for file in sorted((ROOT / "dji/shim").glob("*.c")):
-        recipes.run(clang, "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-o", SHIMS / f"{file.stem}.so", file)
+        recipes.run(clang, "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-o", SHIMS / f"{file.stem}.so", file, "-lm")
 
 
 def launcher(clang):

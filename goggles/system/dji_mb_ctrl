@@ -1,0 +1,22 @@
+#!/usr/bin/python3 -I
+"""DJI's message tool, as far as core.hub's clock uses it (device/core/hub/clock.c): "set date" shifts the rig's clock and its zone."""
+
+import datetime
+import os
+import struct
+import sys
+import time
+
+data = bytes.fromhex(sys.argv[-1])
+year, month, day, hour, minute, second, zone = struct.unpack("<HBBBBBh", data[:9])
+local = datetime.datetime(year, month, day, hour, minute, second, tzinfo=datetime.UTC)
+utc = local.timestamp() - zone * 60
+with open("/dev/clock_shift", "r+b") as f:
+    was = struct.unpack("<q", f.read(8))[0]
+    real = time.clock_gettime_ns(time.CLOCK_REALTIME) - was
+    f.seek(0)
+    f.write(struct.pack("<q", int(utc * 1e9) - real))
+hours = zone // 60  # the goggles keep whole hours
+os.remove("/etc/localtime")
+os.symlink(f"/usr/share/zoneinfo/Etc/GMT{-hours:+d}" if hours else "/usr/share/zoneinfo/UTC", "/etc/localtime")
+print("Resp message, len 1\n 00 ")

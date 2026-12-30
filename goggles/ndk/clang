@@ -1,0 +1,21 @@
+#!/bin/bash
+# Stands in for the NDK's clang: the platform's own build calls it with the goggles' target, it compiles for this PC.
+# bionic's own calls are in compat.c. Code for the radio's Cortex-M7 stays what it is.
+here=$(dirname "$(readlink -f "$0")")
+pc="" link=1 args=()
+for a; do
+  case $a in
+    --target=aarch64-*)
+      pc=1
+      args+=(--target=x86_64-linux-gnu -D_GNU_SOURCE -D__ANDROID__ -D__ANDROID_API__=28 -isystem "$here/include")
+      ;;
+    -mcpu=cortex-a55 | -march=armv8*) ;;
+    -c | -E | --version)
+      link=
+      args+=("$a")
+      ;;
+    *) args+=("$a") ;;
+  esac
+done
+[ -n "$pc" ] && [ -n "$link" ] && args+=("$here/compat.o")
+exec clang "${args[@]}"

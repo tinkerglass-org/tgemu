@@ -1,0 +1,3 @@
+#!/bin/bash
+# nothing of DJI's runs here that would write to it
+exit 0

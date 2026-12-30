@@ -1,0 +1,7 @@
+#!/usr/bin/python3 -I
+import os
+import struct
+import sys
+
+with open(sys.argv[1], "wb", buffering=0) as f:
+    os.write(f.fileno(), struct.pack("<qqHHi", 0, 0, *map(int, sys.argv[2:5])))

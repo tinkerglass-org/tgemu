@@ -1,0 +1,40 @@
+# The goggles themselves: their flash, their screen, and a stand-in for each of DJI's programs and libraries (ui/).
+add_executable(flash flash.c)
+target_link_libraries(flash ours)
+add_executable(panel ui/panel.c)
+target_link_libraries(panel ours JPEG::JPEG)
+
+add_executable(wifi_card ui/wifi_card.c)
+target_link_libraries(wifi_card ours)
+
+# What lies in /system of the goggles, by the names that the platform looks for.
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/system/lib64)
+function(stand_in name)
+  add_library(${name} SHARED ${ARGN})
+  target_link_libraries(${name} PRIVATE Threads::Threads m ${CMAKE_DL_LIBS})
+  target_include_directories(${name} PRIVATE ui)
+  target_include_directories(${name} SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/stb)
+  target_compile_options(${name} PRIVATE -Wall -Wextra -fplt) # core.display counts the calls that go through the PLT
+  target_link_options(${name} PRIVATE LINKER:-z,now)
+  set_target_properties(${name} PROPERTIES BUILD_RPATH /system/lib64 BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH /system/lib64)
+endfunction()
+stand_in(duml_hal ui/hal.c)
+stand_in(duml_frwk ui/frwk.c)
+stand_in(app_util ui/app_util.c)
+stand_in(sysmode_util ui/sysmode.c)
+target_include_directories(sysmode_util SYSTEM AFTER PRIVATE ndk/include)
+stand_in(ew_gls ui/ew.c ui/views.c ui/screens.c)
+target_link_libraries(ew_gls PRIVATE duml_hal app_util)
+stand_in(mdcclient ui/mdc.c)
+stand_in(mdcbuffer ui/empty.c)
+stand_in(shim ui/shim.c)
+stand_in(nochown ui/nochown.c)
+
+add_executable(dji_glasses ui/main.c)
+target_link_libraries(dji_glasses PRIVATE ew_gls app_util duml_hal)
+target_compile_options(dji_glasses PRIVATE -Wall -Wextra)
+set_target_properties(dji_glasses PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/system/bin
+                                             BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH /system/lib64)
+foreach(name duml_hal duml_frwk app_util sysmode_util ew_gls mdcclient mdcbuffer shim nochown dji_glasses)
+  target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR})
+endforeach()

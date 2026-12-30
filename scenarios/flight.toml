@@ -1,0 +1,24 @@
+about = "Drone, radio and goggles: the test pilot flies the quad through the TX15"
+
+[parts]
+flight = "quad"
+drone = "betaflight"
+receiver = "elrs"
+module = "elrs"
+radio = "edgetx"
+goggles = "platform"
+camera = "world"
+
+[set]
+pilot = true
+arm_delay = 35
+seed = 1
+yaw0_deg = 0
+fix = true
+packet_rate = "500Hz"
+switch_mode = "Wide"
+max_power = "100"
+dynamic = "Off"
+ratio = "1:8"
+distance = 50
+obstacle = 0

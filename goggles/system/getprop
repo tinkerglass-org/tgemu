@@ -1,0 +1,6 @@
+#!/bin/bash
+# Android's getprop: one property, or all
+if [ -n "$1" ]; then
+  v=$(cat "/dev/props/$1" 2>/dev/null)
+  echo "${v:-$2}"
+else for f in /dev/props/*; do echo "[${f##*/}]: [$(cat "$f")]"; done; fi

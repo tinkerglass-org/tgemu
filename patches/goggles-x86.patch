@@ -1,0 +1,34 @@
+diff -ru a/device/core/display/display.c b/device/core/display/display.c
+--- a/device/core/display/display.c
++++ b/device/core/display/display.c
+@@ -197,6 +197,9 @@
+ }
+ 
+ static push_frame_fn install_detour(void *target, void *hook) {
++#ifndef __aarch64__   /* tgemu: it writes ARM instructions; without it the calls through the PLT are counted, which are all in the stand-in UI */
++    return NULL;
++#endif
+     unsigned int *t = target;
+     unsigned int insn0 = t[0];
+     void *stub = map_stub_near((unsigned long)target);
+@@ -1428,7 +1431,7 @@
+     char text[4096];
+     size_t got = 0;
+     ssize_t r;
+-    int fd = open("/proc/display/plane", O_RDONLY | O_CLOEXEC);
++    int fd = open("/dev/display/plane", O_RDONLY | O_CLOEXEC);
+     while (fd >= 0 && got < sizeof text - 1 && (r = read(fd, text + got, sizeof text - 1 - got)) > 0) got += (size_t)r;
+     if (fd >= 0) close(fd);
+     text[got] = 0;
+diff -ru a/device/runtime/loader/loader.c b/device/runtime/loader/loader.c
+--- a/device/runtime/loader/loader.c
++++ b/device/runtime/loader/loader.c
+@@ -139,6 +139,8 @@
+ #if defined(__aarch64__)
+     ucontext_t *uc = ucv;
+     pc = (unsigned long)uc->uc_mcontext.pc;
++#elif defined(__x86_64__)   /* tgemu */
++    pc = (unsigned long)((ucontext_t *)ucv)->uc_mcontext.gregs[REG_RIP];
+ #else
+     (void)ucv;
+ #endif

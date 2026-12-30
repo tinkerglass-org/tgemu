@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+import socket
+import sys
+
+with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as s:
+    s.connect("/dev/socket/property_service")
+    s.send(f"{sys.argv[1]}\n{sys.argv[2]}".encode())
+    sys.exit(s.recv(8) != b"0")

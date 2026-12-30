@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goggles</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="goggles.css">
+<header>
+  <h1 id="mood" role="status">Waiting for the goggles</h1>
+  <p id="about"></p>
+  <a id="app" data-can="app" href="/app/" target="_blank" rel="noopener">Web app</a>
+  <a id="wav" data-can="sound" href="/sound.wav" download="buzzer.wav">Buzzer as WAV</a>
+</header>
+<main>
+  <section id="glass" aria-label="What the goggles show">
+    <div class="view"><img id="screen" alt="The goggles' screen"><p id="dark" hidden>Off</p></div>
+  </section>
+  <section id="hands" aria-label="Buttons">
+    <div id="pad" role="group" aria-label="Joystick">
+      <button data-key="UP" aria-label="Up"><svg><use href="goggles.svg#up"/></svg></button>
+      <button data-key="LEFT" aria-label="Left"><svg><use href="goggles.svg#left"/></svg></button>
+      <button data-key="OK">OK</button>
+      <button data-key="RIGHT" aria-label="Right"><svg><use href="goggles.svg#right"/></svg></button>
+      <button data-key="DOWN" aria-label="Down"><svg><use href="goggles.svg#down"/></svg></button>
+    </div>
+    <div id="side">
+      <button data-key="BACK">Back</button>
+      <button id="tap" data-can="tap">Double tap</button>
+      <button id="on" data-can="power"></button>
+      <button id="cut" data-can="power" title="All processes end at once, as when the battery comes off">Pull battery</button>
+    </div>
+  </section>
+  <section id="world" aria-label="Around the goggles">
+    <label data-can="head"><span>Head left, right</span><input type="range" min="-180" max="180" value="0" data-head="0"><output>0°</output></label>
+    <label data-can="head"><span>Head down, up</span><input type="range" min="-90" max="90" value="0" data-head="1"><output>0°</output></label>
+    <label data-can="head"><span>Head tilt</span><input type="range" min="-90" max="90" value="0" data-head="2"><output>0°</output></label>
+    <label data-can="flight"><span>Drone connected</span><input type="checkbox" id="drone"></label>
+    <label data-can="flight"><span>Armed</span><input type="checkbox" id="armed"></label>
+  </section>
+  <aside>
+  <section id="platform" aria-label="Mods">
+    <div class="head"><h2 id="version">No mods</h2><div class="choice" id="do">
+      <button data-tg="start">Start</button><button data-tg="stop">Stop</button><button data-tg="rollback">Roll back</button></div>
+      <label><span>Start at power-on</span><input type="checkbox" id="boot"></label></div>
+    <p id="health"></p><p id="trouble" hidden></p>
+    <ul id="mods"></ul>
+  </section>
+  <section id="log" aria-label="Log">
+    <div class="head"><h2>Log</h2><input id="find" type="search" placeholder="Filter" aria-label="Filter the log"></div>
+    <ol></ol>
+  </section>
+  </aside>
+</main>
+<script type="module" src="goggles.js"></script>
+</html>

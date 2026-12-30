@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tgemu</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1 id="verdict" role="status">Waiting for the run</h1>
+  <p id="about"></p>
+  <button id="open" popovertarget="runs" aria-label="Runs"><svg aria-hidden="true"><use href="icons.svg#runs"/></svg>Runs</button>
+  <time id="clock"></time>
+</header>
+<nav id="runs" popover aria-label="Runs"></nav>
+<main>
+  <section id="devices" aria-label="Devices">
+    <article data-device="drone">
+      <h2>Drone</h2>
+      <ul class="parts"></ul>
+      <div class="screen camera">
+        <canvas></canvas><p>No picture</p>
+      </div>
+      <div id="which" class="choice" role="group" aria-label="Video link" hidden><button data-from="/analog">Analog</button><button data-from="/picture">Digital</button><output></output></div>
+    </article>
+    <article data-device="radio">
+      <h2>RadioMaster TX15</h2>
+      <ul class="parts"></ul>
+      <div class="screen lcd"><img alt="The radio's screen" draggable="false"></div>
+      <div class="keys" role="group" aria-label="Keys of the radio">
+        <button data-radio="13">SYS</button><button data-radio="11">MDL</button><button data-radio="12">TELE</button>
+        <button data-radio="3">PAGE&lt;</button><button data-radio="4">PAGE&gt;</button><button data-radio="1">RTN</button>
+        <button data-turn="-1" aria-label="Wheel up"><svg><use href="goggles.svg#up"/></svg></button><button data-radio="2" aria-label="Press the wheel">OK</button><button data-turn="1" aria-label="Wheel down"><svg><use href="goggles.svg#down"/></svg></button>
+      </div>
+    </article>
+    <article data-device="goggles">
+      <h2>DJI Goggles 3</h2>
+      <ul class="parts"></ul>
+      <div class="screen panel"><img alt="The goggles' screen" draggable="false"></div>
+      <div class="keys" role="group" aria-label="Keys of the goggles">
+        <button data-goggles="LEFT" aria-label="Left"><svg><use href="goggles.svg#left"/></svg></button><button data-goggles="UP" aria-label="Up"><svg><use href="goggles.svg#up"/></svg></button>
+        <button data-goggles="OK">OK</button><button data-goggles="DOWN" aria-label="Down"><svg><use href="goggles.svg#down"/></svg></button>
+        <button data-goggles="RIGHT" aria-label="Right"><svg><use href="goggles.svg#right"/></svg></button><button data-goggles="BACK">Back</button>
+      </div>
+    </article>
+  </section>
+  <section id="controls" aria-label="Controls"></section>
+  <section id="flight" aria-label="The whole flight">
+    <div class="head"><h2>Height</h2>
+      <ul id="pair" hidden><li class="a"></li><li class="b"></li></ul></div>
+    <div id="strip"><canvas></canvas></div>
+  </section>
+  <section id="player" aria-label="Playback">
+    <button id="play" aria-label="Play"></button>
+    <div id="speed" class="choice" role="group" aria-label="Speed"><button data-speed="1">1x</button><button data-speed="0.5">0.5x</button><button data-speed="0.2">0.2x</button></div>
+    <div id="moments" role="group" aria-label="Moments"></div>
+  </section>
+  <section id="lanes" aria-label="Telemetry on every link">
+    <div class="head">
+      <h2>Telemetry</h2>
+      <ul id="legend">
+        <li class="attitude">Attitude</li><li class="position">Position</li><li class="other">Other</li><li class="lost">Lost</li>
+      </ul>
+    </div>
+    <div class="plot"><canvas></canvas><ol id="links"></ol><ol id="gaps"></ol></div>
+  </section>
+  <section id="map" aria-label="Map">
+    <div class="head"><h2>Map</h2></div>
+    <div class="plot"><canvas></canvas></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</html>

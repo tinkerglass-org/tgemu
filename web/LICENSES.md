@@ -1,0 +1,2 @@
+- `b612-*.woff2`: B612, the typeface Airbus had drawn for cockpit screens. SIL Open Font License 1.1, from `@fontsource/b612` 6.0.0.
+- `icons.svg`: outline icons of Tabler Icons 3.63.0, MIT.

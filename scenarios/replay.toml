@@ -1,0 +1,27 @@
+about = "A flight from a Betaflight blackbox log, flown again"
+
+[parts]
+flight = "replay"
+drone = "betaflight"
+receiver = "elrs"
+module = "elrs"
+radio = "plain"
+goggles = "platform"
+camera = "world"
+
+[set]
+log = "example"
+pilot = "recorded"
+arm_delay = 35
+seed = 1
+fix = true
+packet_rate = "500Hz"
+switch_mode = "Wide"
+max_power = "100"
+dynamic = "Off"
+ratio = "1:8"
+distance = 50
+obstacle = 0
+# The logged accelerometer has been through its filter already, and the motors answer nobody. Betaflight does not hear a compass whose
+# zero is 0,0,0.
+betaflight_cli = ["set acc_lpf_hz = 0", "set runaway_takeoff_prevention = OFF", "set mag_hardware = AUTO", "set mag_calibration = 1,0,0"]

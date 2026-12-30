@@ -51,7 +51,6 @@ after about 40 s. In VS Code: "Reopen in Container". macOS and Windows: a Linux 
 | Speed, heat, battery life | not simulated: the programs run at the speed of the PC |
 | Radio range | from TXSIM's model of loss by distance and power. Not compared with a real link |
 | Positions a second | one real drone, measured once, sent about four times what this one does at the ratio 1:16 |
-| Radio | the mixer runs every 4 ms. On a TX15 it follows the transmitter's timing |
 | DJI's video link | not simulated |
 
 ## More

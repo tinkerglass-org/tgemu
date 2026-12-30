@@ -90,3 +90,62 @@ diff --git a/radio/src/os/async_native.cpp b/radio/src/os/async_native.cpp
    return true;
  }
  
+--- a/radio/src/mixer_scheduler.cpp
++++ b/radio/src/mixer_scheduler.cpp
+@@ -27,6 +27,14 @@
+ #include "dataconstants.h"
+ #include <string.h>
+ 
++#if defined(SIMU)
++#include <algorithm>
++#include <chrono>
++#include <thread>
++
++volatile uint16_t simuMixerPeriod;
++#endif
++
+ bool mixerSchedulerWaitForTrigger(uint8_t timeoutMs)
+ {
+ #if !defined(SIMU)
+@@ -48,8 +56,17 @@
+     return true;
+   }
+ #else
+-  sleep_ms(timeoutMs);
+-  return true;
++  // tgemu: the mixer runs once in the module's period, as with the radio's timer. Without a trigger it ran every 50 ms
++  using namespace std::chrono;
++  static steady_clock::time_point due;
++  const auto now = steady_clock::now();
++  if (due > now + milliseconds(timeoutMs)) {
++    sleep_ms(timeoutMs);
++    return true;
++  }
++  std::this_thread::sleep_until(due);
++  due = std::max(due, now) + microseconds(getMixerSchedulerPeriod());
++  return false;
+ #endif
+ }
+ 
+--- a/radio/src/mixer_scheduler.h
++++ b/radio/src/mixer_scheduler.h
+@@ -66,7 +66,9 @@
+ #define mixerSchedulerInit()
+ #define mixerSchedulerStart()
+ #define mixerSchedulerStop()
+-#define mixerSchedulerSetPeriod(m,p) ((void)(p))
++// tgemu: kept, for mixerSchedulerWaitForTrigger()
++extern volatile uint16_t simuMixerPeriod;
++#define mixerSchedulerSetPeriod(m,p) ((void)(simuMixerPeriod = (p)))
+ #define mixerSchedulerGetPeriod(m) ((uint16_t)MIXER_SCHEDULER_DEFAULT_PERIOD_US)
+ 
+ #define mixerSchedulerEnableTrigger()
+@@ -74,7 +76,7 @@
+ 
+ #define mixerSchedulerSoftTrigger()
+ 
+-#define getMixerSchedulerPeriod() (MIXER_SCHEDULER_DEFAULT_PERIOD_US)
++#define getMixerSchedulerPeriod() (simuMixerPeriod ? simuMixerPeriod : MIXER_SCHEDULER_DEFAULT_PERIOD_US)
+ #define mixerSchedulerISRTrigger()
+ 
+ #endif

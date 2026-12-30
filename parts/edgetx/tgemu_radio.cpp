@@ -118,6 +118,9 @@ int main(int argc, char **argv) {
     auto frame = (uint8_t *)mmap(nullptr, 4 + pixels, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
     auto counter = (std::atomic<uint32_t> *)frame;
 
+    // A radio has been on for some seconds when its module wakes up. From 0, EdgeTX takes a module that never spoke for one that is alive,
+    // and does not send it the model number again: ELRS waits for that before it transmits
+    g_tmr10ms = 500;
     simuInit();
     simuStart(false, argv[1], argv[2]);
     allowNewSensors = true;

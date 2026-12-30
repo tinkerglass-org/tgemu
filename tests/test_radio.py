@@ -42,7 +42,8 @@ async def main():
             await live.control({"set": {"radio": ["key", key, down]}})
             await asyncio.sleep(0.15)
 
-    async with run.running("radio", {}, alone=True) as live:
+    # The transmitter comes a moment after EdgeTX has sent it the model number: it has to get it again
+    async with run.running("radio", {"starts": {"module": 0.2}}, alone=True) as live:
         await asyncio.sleep(12)
         home = screen(live.folder)
         expect("it draws", len(np.unique(home)) > 10, f"{len(np.unique(home))} colours")
@@ -60,6 +61,10 @@ async def main():
         expect("the page gets a PNG of it", (page.radio_png(live.folder, None) or (0, b""))[1][:4] == b"\x89PNG")
         folder = live.folder
     log = list(trace.read(folder / "log.jsonl"))
+    # ELRS asks for one set of channels in each of its packets (500 a second here), and answers the radio only after one
+    sent = [(e["t"], e["n"]) for e in log if e.get("type") == "sticks" and e.get("hop") == "bay" and e["t"] > 5]
+    rate = sum(n for _, n in sent[1:]) / (sent[-1][0] - sent[0][0])
+    expect("EdgeTX sends channels as often as the transmitter asks for", 400 < rate < 600, f"{rate:.0f} a second")
     sticks = [e["n"] for e in log if e.get("type") == "sticks" and e.get("hop") == "uart"]
     expect("sticks reach the drone", sum(sticks) > 1000, f"{sum(sticks)} frames")
     settings = {e["name"]: e["value"] for e in log if e.get("ev") == "setting"}

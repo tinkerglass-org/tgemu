@@ -20,6 +20,7 @@ calib:
       spanPos: 1023
 vBatWarn: 74
 internalModule: TYPE_CROSSFIRE
+internalModuleBaudrate: 2
 inactivityTimer: 0
 stickMode: 1
 dontPlayHello: 1

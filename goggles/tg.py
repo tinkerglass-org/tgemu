@@ -95,12 +95,18 @@ def put_on(machine, folder):
     if not (folder / "mod.json").exists():
         print(f"no mod.json in {folder}")
         return 1
-    name = json.loads((folder / "mod.json").read_text())["id"]
+    manifest = json.loads((folder / "mod.json").read_text())
+    name = manifest["id"]
     out = WORK / "mods"
     out.mkdir(parents=True, exist_ok=True)
     made = PLATFORM / "out/tinkerglass-mod.zip"
     made.unlink(missing_ok=True)
-    if code := show(machine, "dev", "pack", f"--dir={folder}"):
+    pack = ["dev", "pack", f"--dir={folder}"]
+    if manifest.get("web", {}).get("panel"):
+        if code := show(machine, "dev", "panel", f"--dir={folder}"):
+            return code
+        pack.append(f"--panel={PLATFORM / 'out/panels' / name}")
+    if code := show(machine, *pack):
         return code
     shutil.move(made, out / f"{name}.zip")
     print(f"built: {out / name}.zip")

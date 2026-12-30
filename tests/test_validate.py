@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""`./tgemu goggles validate FOLDER` on a mod copied from the stack: install, a setting and its restore, its page, logs,
-the performance probe, and a stop/start cycle."""
+"""`./tgemu goggles validate FOLDER` on a mod with a web panel copied from the stack: panel build, install, a setting
+and its restore, its page, logs, the performance probe, and a stop/start cycle."""
 
 import json
 import pathlib
@@ -14,7 +14,7 @@ from goggles.build import PLATFORM
 
 
 def main():
-    source = PLATFORM / "mods-external/qol"
+    source = PLATFORM / "mods-external/themes"
     with tempfile.TemporaryDirectory(prefix="tgemu-validate-") as name:
         folder = pathlib.Path(name) / "mod"
         shutil.copytree(source, folder)
@@ -27,7 +27,7 @@ def main():
         )
         assert done.returncode == 0, done.stdout[-1200:] + done.stderr[-800:]
         report = json.loads(done.stdout.strip().splitlines()[-1])
-        assert report["mod"] == "qol" and not report["faults"], report
+        assert report["mod"] == "themes" and not report["faults"], report
         assert report["settings"] and "performance" in report, report
         assert report["performance"]["total"]["rss_kb"] > 0, report["performance"]
         assert any("starts again healthy" in line for line in report["ok"]), report["ok"]

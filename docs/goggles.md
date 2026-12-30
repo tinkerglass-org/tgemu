@@ -45,7 +45,7 @@ not measured, or that has another name, fails too.
 
 Limits: the estimate is one CPU-bound integer benchmark, not each mod's NEON code; an x86 PC's cache, memory and scheduling
 are its own. Analog's `--air` mode also counts the simulated transmitter and air in its CPU; a capture replay measures the
-decoder alone. The emulator still does not model heat or battery life, and the memory limit is not the goggles' 450 MB unless
+decoder alone. The emulator does not model heat or battery life, and the memory limit is not the goggles' 450 MB unless
 a case sets it (see `goggles/cases.py`).
 
 ## Faults

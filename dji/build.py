@@ -36,9 +36,8 @@ def launcher(clang):
         at, (size, count) = struct.unpack_from("<Q", data, 0x20)[0], struct.unpack_from("<HH", data, 0x36)
         for header in range(at, at + size * count, size):
             if struct.unpack_from("<I", data, header)[0] == PT_TLS:
-                struct.pack_into(
-                    "<Q", data, header + 0x30, 64
-                )  # Android wants this alignment, lld gives 8 to a program without such variables
+                # Android wants this alignment, lld gives 8 to a program without such variables
+                struct.pack_into("<Q", data, header + 0x30, 64)
         out.write_bytes(data)
 
 

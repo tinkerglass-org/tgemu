@@ -28,7 +28,7 @@ picture timing with `goggles perf` (optional budget JSON), and stops and starts 
 ```sh
 ./tgemu goggles validate ~/my-mod
 ./tgemu goggles validate ~/my-mod --seconds 10 --settings 2 --budget budget.json
-./tgemu goggles perf --open network --seconds 15    # a detail of the performance probe
+./tgemu goggles perf --open network --seconds 15    # only the measurement, with this mod open
 ```
 
 | Try | How |
@@ -41,6 +41,6 @@ picture timing with `goggles perf` (optional budget JSON), and stops and starts 
 | Works as on the goggles | Does not |
 |---|---|
 | TinkerGlass, menus of mods, settings, hub, files, Wi-Fi, processes | ARM assembler, DJI's own libraries beyond what `goggles/ui` copies |
-| Crash handling, updates, rollback, performance estimate | heat, battery life, the mods' NEON code |
+| Crash handling, updates, rollback | speed and memory, which `goggles perf` only estimates; heat, battery life, the mods' NEON code |
 
 Telemetry: CRSF frames, one in each UDP datagram, port 14550. What a mod can count on is in [TinkerGlass's guide](https://github.com/tinkerglass-org/tinkerglass/blob/main/docs/mods.md).

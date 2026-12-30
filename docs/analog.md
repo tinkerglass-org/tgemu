@@ -1,7 +1,8 @@
 # Analog video and IQ
 
-The Analog mod's own decoder (`analog/`) runs on a PC in two ways: inside a run's goggle part, behind a made-up 5.8 GHz air
-(`./tgemu run analog`), or as the decoder alone over a real or generated receive stream.
+The Analog mod's own decoder (`analog/`) runs on a PC in three ways: as the goggles of a run, behind a made-up 5.8 GHz air
+(`./tgemu run analog`), as the whole mod in emulated goggles (`./tgemu goggles analog`), or as the decoder alone over a recorded stream
+(`analog.iq`).
 
 ```sh
 ./tgemu run analog                                  # the camera, transmitter, air and the mod's viewer
@@ -20,16 +21,15 @@ stream's sample rate, through the same decoder and panel path as the live pictur
 
 `analog.iq replay` feeds the same decoder (`analog/native/bench.c`) with the capture and reports the wall and CPU time:
 `realtime` is seconds of air per wall second, `cpu_percent` is user + system time over wall time as a share of one core. A
-budget JSON has optional `realtime_min` and `cpu_max`; over either exits 1. Without `--seconds` the whole file is decoded. Measured on this PC on the one real capture kept
-locally (1.0 s, IQ8_MRC4, 15.36 MS/s): 1.0 s of air decoded in 0.47 to 0.53 s wall, 0.63 to 0.74 s CPU, so 1.9 to 2.1 times
-real time and 141 % of one core in the plain C decoder. On the goggles the same code runs NEON and multithreaded, so this
-number is a regression check here, not the goggles' CPU load.
+budget JSON has optional `realtime_min` and `cpu_max`; over either exits 1. Without `--seconds` the whole file is decoded. One capture from
+goggles (1.0 s, IQ8_MRC4, 15.36 MS/s) took an x86 laptop 0.47 to 0.53 s and 0.63 to 0.74 s of CPU: 1.9 to 2.1 times real time, 141 % of a core, in
+the plain C decoder. On the goggles the same code runs NEON and multithreaded, so compare this number only with another from the same PC.
 
 ## In the emulated goggles
 
 `./tgemu goggles` builds the Analog mod too and installs it with the others. Its settings and console pages work, the
-stock Select Aircraft menu has the ANALOG row, and picking it opens the channel list. For x86 builds
-(`patches/analog-x86.patch`), the mod's service and its `view/radio.c` are replaced by `analog/native/radio_emu.c`: the
+stock Select Aircraft menu has the ANALOG row, and picking it opens the channel list. The x86 build takes the radio's
+hardware out of the mod's service (`patches/analog-x86.patch`) and has `analog/native/radio_emu.c` as its `view/radio.c`: the
 mod's own viewer, scanner and Audience keep their real `radio_open`, `radio_tune`, `radio_start` and `radio_next` calls,
 and get frames from the made-up air (`analog/native/air.c`) instead of a Sparrow2 hook on USB. No firmware is loaded,
 the DDR clock and the 2.4 GHz module are left alone, and the radio is always present.
@@ -51,6 +51,6 @@ measures CPU, memory and picture updates while it plays, checks an optional budg
 ./tgemu goggles analog --air --search --audience --seconds 4 --snap playing.jpg --json
 ```
 
-What is still missing: the ARM radio hook itself (its firmware load, CP offload, fast gain, trim, park and 2.4 GHz
+Not covered: the ARM radio hook itself (its firmware load, CP offload, fast gain, trim, park and 2.4 GHz
 quiet paths are not run on a PC), the recorder's picture (DJI's media service is not there), and the real goggles' CPU
 load while decoding.

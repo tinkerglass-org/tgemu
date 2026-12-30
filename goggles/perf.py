@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""How much of a computer the emulated goggles' programs take, and what written for the goggles would take there.
+"""How much of this computer the emulated goggles' programs take, and an estimate of what they would take on the goggles.
 
 A run measures the programs of one pair of goggles from outside: each process's CPU time, memory, threads and open files, grouped
 by the mod or the platform part it belongs to, the picture updates a second, and how long a button takes to show. A short CPU

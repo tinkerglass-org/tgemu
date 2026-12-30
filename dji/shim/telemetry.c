@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Feeds DJI's own OSD handlers from the flight telemetry of dji/feed.py. In the sandbox DJI's DUSS event clients cannot reach
- * each other, so the FlyCtrlManager handlers that decode the FC's OSD and home messages never run. The feed writes the
+/* Feeds DJI's own OSD handlers from the flight telemetry of dji/feed.py. The UI has mcu.c's DUSS, which carries no flight
+ * controller messages, so the FlyCtrlManager handlers that decode the FC's OSD and home messages never run. The feed writes the
  * decoded state to /tmp/telemetry; this thread calls those two handlers with the same 0x43 and 0x44 payloads they would get
  * over DUSS, and DJI's widgets, protobuf pushes and the home point do the drawing. */
 #define _GNU_SOURCE

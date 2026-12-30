@@ -35,7 +35,7 @@ after about 40 s. In VS Code: "Reopen in Container". macOS and Windows: a Linux 
 | `./tgemu run` | all three |
 | `./tgemu drone` | the drone. Radio and goggles are stand-ins |
 | `./tgemu radio` | the radio with its ELRS transmitter. The drone is a stand-in that sends telemetry |
-| `./tgemu goggles` | the goggles: buttons, mods, log, `tg`, `perf`, Analog mod on a recording |
+| `./tgemu goggles` | the goggles: buttons, mods, log, `tg`, `perf`, `validate`, `analog` |
 | `./tgemu dji` | the goggles with [DJI's own menus](docs/dji.md) |
 | `./tgemu run flight --set distance=2000` | ELRS over 2 km |
 | `./tgemu run flight --set wifi_signal=-85 --set wifi_busy=50 --set 'wifi_bursts=[0.5,300]'` | bad Wi-Fi: -85 dBm, half of the air taken, 0.5 bursts of 300 ms a second |

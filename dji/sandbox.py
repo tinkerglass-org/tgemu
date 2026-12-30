@@ -196,8 +196,8 @@ class Sandbox:
         props.write_text("\n".join([*lines, *(f"{name}={value}" for name, value in add.items() if name not in names)]) + "\n")
 
     def first_settings(self):
-        """What the first pages of new goggles write: English, and the tour is over. The owner's TinkerGlass settings are
-        written too: without them a fresh sandbox has the black background and grey status icons instead of the real home's."""
+        """What the first pages of new goggles write: English, and the tour is over. TinkerGlass gets settings
+        too: without them a fresh sandbox has a black background and grey status icons."""
         config = STATE / "data/tinkerglass/config"
         config.mkdir(parents=True, exist_ok=True)
         for mod, lines in (

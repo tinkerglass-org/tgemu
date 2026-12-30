@@ -1,0 +1,37 @@
+# Screen Cast, Network and PC Display as plain programs of this PC, each from the platform's own source.
+set(SDK ${TGEMU_PLATFORM}/device/sdk)
+set(MODS ${TGEMU_PLATFORM}/mods)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/apps)
+
+# the mod's own bridge, and our clip in the place of DJI's live view
+set(CAST ${MODS}/screencast)
+add_executable(screencast_bridge screencast_clip.c)
+foreach(name fanout net net_ask http audience rate)
+  target_sources(screencast_bridge PRIVATE ${CAST}/bridge/${name}.c)
+endforeach()
+target_include_directories(screencast_bridge PRIVATE ${CAST}/bridge ${CAST}/gen ${CAST}/test ${SDK})
+target_compile_definitions(screencast_bridge PRIVATE TG_SIM_ANALOG)
+target_link_libraries(screencast_bridge ours)
+
+set(NET ${MODS}/network)
+file(GLOB network_sources ${NET}/src/*.c)
+foreach(name policy dns mdns portal control gui devices sha256)
+  list(APPEND portal_sources ${NET}/portal/${name}.c)
+endforeach()
+add_executable(network ${network_sources})
+target_include_directories(network PRIVATE ${SDK} ${NET}/gen ${NET}/src)
+add_executable(network_portal ${portal_sources})
+target_include_directories(network_portal PRIVATE ${SDK} ${NET}/gen ${NET}/portal)
+
+set(HUB ${TGEMU_PLATFORM}/device/core/hub)
+set(COMMON ${TGEMU_PLATFORM}/device/runtime/common)
+add_executable(tinkerglass_hub ${HUB}/hub.c ${HUB}/imu.c ${HUB}/clock.c ${HUB}/mcu_fake.c ${COMMON}/tgc.c)
+target_include_directories(tinkerglass_hub PRIVATE ${SDK} ${COMMON})
+target_compile_definitions(tinkerglass_hub PRIVATE TG_HOST TG_BUILD_VERSION="test")
+target_compile_options(tinkerglass_hub PRIVATE -w)
+target_link_libraries(tinkerglass_hub Threads::Threads m)
+
+add_executable(hub_clock hub_clock.c)
+target_link_libraries(hub_clock ours)
+add_executable(dnsmasq_wrap dnsmasq_wrap.c)
+target_link_libraries(dnsmasq_wrap ours)

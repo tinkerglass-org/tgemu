@@ -5,7 +5,6 @@ import dataclasses
 import hashlib
 import json
 import os
-import pathlib
 import shutil
 import subprocess
 import sys
@@ -63,12 +62,16 @@ def betaflight():
         run("make", "-s", "-j", JOBS, "TARGET=SITL", "AUTOHYDRATE_STAMPS=", f"OPTIONS={options}", cwd=work)
 
 
+def in_venv():
+    """The environment with our own CMake and Ninja in PATH: the computer need not have any."""
+    return {**os.environ, "PATH": f"{sysconfig.get_path('scripts')}{os.pathsep}{os.environ['PATH']}"}
+
+
 def native(*targets):
     """Our own C with CMake, around whichever sources of others are there."""
     has = {"PLATFORM": "platform", "ANALOG": "analog"}
     where = [f"-DTGEMU_{word}={BUILD / 'sources' / name if (BUILD / 'sources' / name).exists() else ''}" for word, name in has.items()]
-    scripts = pathlib.Path(sysconfig.get_path("scripts"))
-    env = {**os.environ, "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}"}
+    env = in_venv()
     run("cmake", "--preset", "default", "-B", BUILD / "native", *where, "--log-level=WARNING", cwd=ROOT, env=env)
     run("cmake", "--build", BUILD / "native", "-j", JOBS, "--target", *targets, cwd=ROOT, env=env)
 
@@ -112,7 +115,7 @@ def edgetx():
     said = [f"-D{one}" for one in (*options, f"Python3_EXECUTABLE={sys.executable}")]
     # EdgeTX reads its headers with libclang, which needs a compiler's own ones beside them: clang's, so clang for all of it
     own = subprocess.run(["clang", "-print-resource-dir"], capture_output=True, text=True, check=True).stdout.strip()
-    env = {**os.environ, "CC": "clang", "CXX": "clang++", "CPATH": f"{own}/include"}
+    env = {**in_venv(), "CC": "clang", "CXX": "clang++", "CPATH": f"{own}/include"}
     run("cmake", "-S", work, "-B", work / "build", "-G", "Ninja", "-Wno-dev", *said, env=env)
     run("cmake", "--build", work / "build", "--target", "tgemu_radio", "-j", JOBS, env=env)
 

@@ -10,6 +10,7 @@ Changed settings that the page sends: radio = ["key", N, 0|1], ["turn", STEPS] o
 
 import asyncio
 import math
+import os
 import pathlib
 import shutil
 import sys
@@ -140,6 +141,7 @@ class Radio:
             stdin=asyncio.subprocess.PIPE,
             stdout=sys.stderr,
             stderr=sys.stderr,
+            env={**os.environ, "TGEMU_USB": f"{HOST}:{part.ports['usb']}"},
             preexec_fn=lambda: child.libc.prctl(1, 9),
         )
         return server

@@ -16,7 +16,7 @@ NAME = re.compile(r"[\w.-]+")
 LOOK = 0.25  # s between two states of the chain, as often as the page shows them
 LAST = 30
 CAMERA = BIN / "camera"
-LINKS = {"uart": "Serial", "air": "ELRS", "bay": "Module bay", "wifi": "Wi-Fi"}
+LINKS = {"uart": "Serial", "air": "ELRS", "bay": "Module bay", "usb": "USB", "wifi": "Wi-Fi"}
 
 
 def frames_of(e):

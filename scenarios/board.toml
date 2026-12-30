@@ -1,0 +1,15 @@
+about = "The board's own ESP32 firmware between the stand-in radio and the goggles"
+
+[parts]
+flight = "scripted"
+drone = "schedule"
+receiver = "queue"
+module = "plain"
+radio = "relay"
+board = "esp32"
+goggles = "home"
+
+[set]
+fix = true
+ratio = "1:8"
+hotspot = true

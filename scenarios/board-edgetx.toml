@@ -1,0 +1,21 @@
+about = "The TX15's own EdgeTX, its screen and telemetry on USB, and the board's own ESP32 firmware"
+
+[parts]
+flight = "scripted"
+drone = "schedule"
+receiver = "elrs"
+module = "elrs"
+radio = "edgetx"
+board = "esp32"
+goggles = "home"
+
+[set]
+fix = true
+packet_rate = "500Hz"
+switch_mode = "Wide"
+max_power = "100"
+dynamic = "Off"
+ratio = "1:8"
+distance = 50
+obstacle = 0
+hotspot = true

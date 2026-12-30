@@ -10,7 +10,9 @@ import collections
 import contextlib
 import json
 import math
+import pathlib
 import random
+import struct
 import sys
 import time
 from typing import Any
@@ -21,6 +23,12 @@ from chain.part import HOST, Part, dial, udp
 part = Part()
 start = part.set["start"]
 log = open(f"{part.folder}/log.jsonl", "a", buffering=1)
+# A board scenario's bridge carries the telemetry; the module's own Wi-Fi is not in that chain.
+try:
+    config = json.loads((pathlib.Path(part.folder) / "run.json").read_text())
+except OSError:
+    config = {"parts": {}}
+BOARD = "board" in config.get("parts", {})
 
 
 def write(**line):
@@ -77,13 +85,24 @@ def name_of(frame):
     return crsf.NAMES.get(frame[2], f"0x{frame[2]:02x}")
 
 
+def usb_extra(kind, payload):
+    if kind == crsf.STATE and len(payload) == 4:
+        ch5, link, battery = struct.unpack("<hBB", payload)
+        return {"ch5": ch5, "link": link, "battery": battery}
+    if kind == 2 and len(payload) == 4:
+        frame, tiles = struct.unpack("<HH", payload)
+        return {"frame": frame, "tiles": tiles}
+    return None
+
+
 class Serial(Hop):
     """Two ends that come and go. The part nearer to the drone listens and is dialled, the other one calls us."""
 
     ways = {"dialled": "down", "caller": "up"}
 
-    def __init__(self, name):
+    def __init__(self, name, usb=False):
         super().__init__(name)
+        self.usb = usb
         self.ends = {}
 
     async def run(self):
@@ -105,14 +124,56 @@ class Serial(Hop):
             pass
         if self.ends.get(end) is writer:
             del self.ends[end]
+            if self.usb:
+                other = self.ends.pop("caller" if end == "dialled" else "dialled", None)
+                if other is not None:
+                    other.close()
         writer.close()
 
     def take(self, end, buffer):
         way = self.ways[end]
         other = self.ends.get("caller" if end == "dialled" else "dialled")
         send = other and (lambda data: other.is_closing() or other.write(data))
-        for frame in crsf.frames(buffer):
-            self.pass_on(way, name_of(frame), frame, frame, send)
+        if not self.usb:
+            for frame in crsf.frames(buffer):
+                self.pass_on(way, name_of(frame), frame, frame, send)
+            return
+        # The USB console is bytes as well: "screen\n" and "q" go between the board and the radio
+        # beside the E S packets and must reach the radio.
+        while buffer:
+            if buffer[:2] == b"ES":
+                if len(buffer) < 5:
+                    return
+                size = 7 + int.from_bytes(buffer[3:5], "little")
+                if len(buffer) < size:
+                    return
+                packet = bytes(buffer[:size])
+                if crsf.crc16(packet[2:-2]) != int.from_bytes(packet[-2:], "little"):
+                    raw = bytes(buffer[:1])
+                    del buffer[:1]
+                    if send:
+                        send(raw)
+                    continue
+                del buffer[:size]
+                kind, payload = packet[2], packet[5:-2]
+                if kind == crsf.TELEMETRY and crsf.is_frame(payload):
+                    self.pass_on(way, name_of(payload), payload, packet, send)
+                else:
+                    self.pass_on(way, f"packet {kind}", None, packet, send, usb_extra(kind, payload))
+                continue
+            at = buffer.find(b"ES", 1)
+            if at < 0:
+                cut = len(buffer) - 1 if buffer.endswith(b"E") else len(buffer)
+                if cut > 0:
+                    raw = bytes(buffer[:cut])
+                    del buffer[:cut]
+                    if send:
+                        send(raw)
+                return
+            raw = bytes(buffer[:at])
+            del buffer[:at]
+            if send:
+                send(raw)
 
 
 class Bay(Serial):
@@ -120,7 +181,7 @@ class Bay(Serial):
 
     def pass_on(self, way, kind, frame, data, send, extra=None):
         super().pass_on(way, kind, frame, data, send, extra)
-        if way == "down" and frame[2] in crsf.FROM_DRONE:
+        if not BOARD and way == "down" and frame[2] in crsf.FROM_DRONE:
             wifi.take_udp(frame)
 
 
@@ -353,12 +414,15 @@ class Wifi(Hop):
 
     async def run(self):
         self.udp_out = await udp()
+        self.board_in = await udp(self.take_udp, part.ports["wifi_in"])
         if part.set.get("cast_port"):
             await asyncio.start_server(self.cast_client, HOST, part.ports["cast"])
             self.cast_report_task = asyncio.create_task(self.cast_report())
         await asyncio.Event().wait()
 
     def take_udp(self, data):
+        if not crsf.is_frame(data):
+            return
         kind = name_of(data)
         if not self.model_on:
             self.pass_on("down", kind, data, data, self.arrive)
@@ -444,7 +508,7 @@ class Wifi(Hop):
 
 
 wifi = Wifi()
-hops = [Serial("uart"), Bay("bay"), wifi]
+hops = [Serial("uart"), Bay("bay"), Serial("usb", usb=True), wifi]
 if "air_down" in part.ports:
     hops.append(Air("air", [("down", "air_down", "air_module"), ("up", "air_up", "air_receiver")]))
 by_name = {hop.name: hop for hop in hops}

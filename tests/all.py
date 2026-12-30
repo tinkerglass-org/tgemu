@@ -33,6 +33,7 @@ NEEDS = {
     "apps_screencast": ("apps",),
     "betaflight": ("betaflight",),
     "betaflight_late": ("betaflight",),
+    "board": ("board",),
     "camera": ("camera",),
     "flight": ("betaflight",),
     "radio": ("edgetx", "elrs"),

@@ -1,0 +1,9 @@
+/work/
+/local.toml
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+/build/
+/runs/
+.ruff_cache/

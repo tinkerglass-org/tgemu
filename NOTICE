@@ -1,0 +1,19 @@
+tgemu
+Copyright (c) 2026 Dmitrii Galantsev
+Licensed under the GNU Affero General Public License v3.0 or later: see LICENSE.
+
+These files are under other terms, or change the code of others:
+
+  parts/edgetx/tgemu_radio.cpp    GPL-2.0-only, it is compiled into EdgeTX
+  patches/edgetx.patch            GPL-2.0-only, it changes EdgeTX (https://github.com/EdgeTX/edgetx)
+  patches/betaflight-*.patch      GPL-3.0-or-later, they change Betaflight (https://github.com/betaflight/betaflight)
+  patches/goggles-x86.patch       AGPL-3.0-or-later, it changes TinkerGlass (https://github.com/tinkerglass-org/tinkerglass)
+  third_party/stb                 MIT or public domain, by Sean Barrett: third_party/stb/LICENSE
+  web/*.woff2, web/icons.svg      SIL Open Font License 1.1 and MIT: web/LICENSES.md
+
+The drawings in docs/art are by Dmitrii Galantsev, under the repository's licence.
+
+./tgemu setup fetches other projects at the commits in sources.toml, which names each one's licence. Nothing of them is in this
+repository. TXSIM, which builds ExpressLRS for a PC, states no licence: it is fetched and run, never copied or changed.
+
+Not affiliated with DJI, Betaflight, ExpressLRS, EdgeTX or RadioMaster. Their names are their owners' trademarks.

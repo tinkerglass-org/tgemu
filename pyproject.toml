@@ -1,0 +1,38 @@
+[project]
+name = "tgemu"
+version = "0.1.0"
+description = "Runs the software of an FPV drone, a RadioMaster TX15 and DJI Goggles 3 on a PC"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = [
+  "cmake>=4.0,<5",
+  "imageio-ffmpeg>=0.6",
+  "jinja2>=3.1", # EdgeTX: its hardware description
+  "libclang>=18", # EdgeTX: reads its own headers
+  "lz4>=4.4", # EdgeTX: its bitmaps
+  "ninja>=1.12",
+  "numpy>=2.3",
+  "pillow>=12",
+  "scipy>=1.16",
+  "ziglang==0.14.1", # the version that TXSIM's build script asks for
+]
+
+[dependency-groups]
+dev = ["prek>=0.6", "ty>=1.5"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 140
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "RUF", "ASYNC"]
+ignore = [
+  "SIM115", # files that stay open as long as the process
+  "RUF012", # class tables
+  "ASYNC110",
+  "ASYNC220",
+  "ASYNC221",
+  "ASYNC230", # small blocking calls while a part starts
+]

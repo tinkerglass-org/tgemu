@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # everything, 25 minutes: gh workflow run CI --ref BRANCH
 
 permissions:
   contents: read
@@ -21,8 +22,9 @@ jobs:
       - run: uv sync --frozen
       - run: uv run --frozen prek run --all-files --show-diff-on-failure
 
-  # As the README tells a newcomer to, then all tests that need no optional part
-  flight:
+  # The parts that build in seconds, and the tests that need no others. Flights and the goggles take 25 minutes: by hand only,
+  # and then as the README tells a newcomer to
+  test:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -30,7 +32,7 @@ jobs:
       - run: sudo apt-get update
       - run: sudo apt install -y --no-install-recommends python3 ca-certificates git gcc make patch xz-utils libc6-dev libjpeg-dev clang lld llvm binutils bash busybox iproute2 util-linux dnsmasq-base curl
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: ./tgemu setup
+      - run: ./tgemu setup ${{ github.event_name != 'workflow_dispatch' && 'camera apps analog' || '' }}
       - run: ./tgemu test --beside 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

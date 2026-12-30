@@ -7,6 +7,9 @@
 uv run prek run --all-files           # formatting, linting and types over everything, as CI does
 ```
 
+CI runs the linting and the tests that build in seconds. Flights and the goggles are left to you: `./tgemu test` before a pull request, or
+`gh workflow run CI --ref BRANCH` for all of it there, 25 minutes.
+
 The page: `uv run python -m tools.page_clicks` presses every control in a browser, `tools.page_shots PORT NAME` takes pictures at both sizes.
 
 `uv` is at `work/tools/uv/uv` if you have none.

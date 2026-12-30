@@ -1,0 +1,8 @@
+include = ["**/*.toml"]
+exclude = ["work/**", ".venv/**", "third_party/**"]
+[formatting]
+align_comments = false
+array_auto_collapse = false
+array_auto_expand = true
+column_width = 140
+indent_string = "  "

@@ -1,0 +1,80 @@
+# ./tgemu setup --hooks installs them; `uv run prek run --all-files` runs them over everything, as CI does.
+minimum_pre_commit_version: "3.2.0"
+exclude: ^(third_party/|web/.*\.woff2$|uv\.lock$)
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=300]
+        exclude: ^docs/art/ # drawings, shrunk when they go into docs/diagrams
+      - id: check-merge-conflict
+      - id: check-executables-have-shebangs
+      - id: check-json
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+        exclude: \.(patch|svg)$
+      - id: trailing-whitespace
+        exclude: \.patch$
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v23.1.8
+    hooks:
+      - id: clang-format
+        types_or: [c, c++]
+  - repo: https://github.com/koalaman/shellcheck-precommit
+    rev: v0.12.0
+    hooks:
+      - id: shellcheck
+  - repo: https://github.com/scop/pre-commit-shfmt
+    rev: v3.15.0-1
+    hooks:
+      - id: shfmt
+        args: [-w, -i, "2", -ci]
+  - repo: https://github.com/biomejs/pre-commit
+    rev: v2.6.12
+    hooks:
+      - id: biome-check
+        additional_dependencies: ["@biomejs/biome@2.6.12"]
+  - repo: https://github.com/ComPWA/taplo-pre-commit
+    rev: v0.9.3
+    hooks:
+      - id: taplo-format
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.50.1
+    hooks:
+      - id: markdownlint
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.53.0
+    hooks:
+      - id: typos
+        args: [--force-exclude] # by default it rewrites the files
+  - repo: local
+    hooks:
+      - id: types
+        name: types (ty)
+        entry: uv run --frozen ty check --error-on-warning
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: headers
+        name: licences, and no DJI files or flight logs
+        entry: python3 tools/headers.py
+        language: system
+      - id: diagrams
+        name: docs/diagrams is what its words make
+        entry: uv run --frozen ./tgemu diagram --check
+        language: system
+        files: ^(parts/devices\.toml|docs/(art|diagrams)/|chain/diagram\.py)
+        pass_filenames: false

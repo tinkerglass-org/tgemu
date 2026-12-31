@@ -154,7 +154,7 @@ def stand_ins():
     """DJI's programs and libraries, by ours (ui/), and the small tools of the goggles' shell."""
     from setup.recipes import native
 
-    names = "duml_hal duml_frwk app_util sysmode_util ew_gls mdcclient mdcbuffer shim nochown dji_glasses wifi_card panel flash"
+    names = "duml_hal duml_vcodec duml_frwk app_util sysmode_util ew_gls mdcclient mdcbuffer shim nochown dji_glasses wifi_card panel flash"
     native(*names.split())
     shutil.rmtree(SYSTEM, ignore_errors=True)
     shutil.copytree(BUILD / "native/system", SYSTEM)
@@ -166,6 +166,7 @@ def stand_ins():
         (binary / name).symlink_to("hostapd")
     (binary / "ip").symlink_to("/usr/sbin/ip")
     (binary / "dnsmasq").symlink_to("/usr/sbin/dnsmasq")
+    shutil.copy(shutil.which("ffmpeg") or "ffmpeg", binary / "ffmpeg")  # behind vcodec.c
     for tool in (ROOT / "goggles/system").iterdir():
         shutil.copy(tool, binary / tool.name)
     shutil.copy(ROOT / "goggles/ui/rig.h", SYSTEM / "rig.h")

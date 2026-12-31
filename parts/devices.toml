@@ -45,5 +45,6 @@ imitated = [
   ["Android start-up", "goggles/init.py"],
   ["Flash, power cuts", "goggles/flash.c forgets what was not synced"],
   ["Wi-Fi card", "goggles/ui/wifi_card.c"],
+  ["Display, video decoder", "goggles/ui/hal.c keeps their timing; ffmpeg decodes"],
   ["Video link", "the camera's picture, unchanged"],
 ]

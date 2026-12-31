@@ -88,9 +88,15 @@ def camera():
 
 def apps():
     copied("platform")
-    names = "screencast_bridge network network_portal tinkerglass_hub hub_clock dnsmasq_wrap wifi_card nochown"
+    names = "screencast_bridge network network_portal tinkerglass_hub hub_clock dnsmasq_wrap wifi_card nochown duml_hal duml_vcodec panel"
     native(*names.split())
     run("bash", BUILD / "sources/platform/mods/pcdisplay/bridge/build.sh", BIN / "apps")
+    # its build looks for the platform three folders up
+    tree = BUILD / "sources/pcdisplay"
+    fetch.copy(source("pcdisplay"), tree / "mods/pcdisplay")
+    (tree / "device").unlink(missing_ok=True)
+    (tree / "device").symlink_to(BUILD / "sources/platform/device")
+    run("bash", tree / "mods/pcdisplay/bridge/build.sh", BIN / "apps/pcdisplay")
 
 
 def goggles():
@@ -269,9 +275,9 @@ PARTS = {
     "apps": Part(
         apps,
         "Screen Cast, Network and PC Display as plain programs",
-        ("platform",),
-        (*C, "apps/*.c", "apps/CMakeLists.txt"),
-        "native/bin/apps/network",
+        ("platform", "pcdisplay"),
+        (*C, "apps/*.c", "apps/CMakeLists.txt", "goggles/CMakeLists.txt", "goggles/ui/*", "camera/*"),
+        "native/bin/apps/pcdisplay/pcdisplay_bridge_host",
     ),
     "analog": Part(
         analog,

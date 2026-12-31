@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Made-up streams of a PC's screen, in the shapes that encoders give them. Each picture has its number in it, as black and white squares, and
-three known colours, so that whoever looks at the goggles' picture can say which one it is, and that it is one.
+"""Made-up streams of a PC's screen, in the shapes that encoders give them. Each picture has its number in it, as black and white
+squares, and three known colours: whoever looks at the goggles' picture can say which one it is, and that it is one.
 """
 
 import pathlib
 import shutil
 import subprocess
-
-import numpy as np
 
 W, H, FPS = 1920, 1080, 100
 SQUARE, BITS, CHECK = 32, 12, 4  # px; the squares lie side by side from the top left corner: white, black, the number, the check
@@ -30,6 +28,8 @@ def number_in(levels):
 
 
 def _pictures(count, moving, black):
+    import numpy as np  # here: it starts threads, and chain.alone.isolate() has to come before those
+
     rng = np.random.default_rng(1)
     base = np.zeros((H, W, 3), np.uint8)
     for n, colour in enumerate(COLOURS.values()):
@@ -46,10 +46,13 @@ def _pictures(count, moving, black):
         yield picture.tobytes()
 
 
-def clip(path, count=200, moving=True, black=False, mbit=20.0, padded=False, slices=1, key=100, one_picture_buffer=True, codec="h264"):
+def clip(
+    path, count=200, moving=True, black=False, mbit=20.0, padded=False, slices=1, key=100, one_picture_buffer=True, codec="h264", block=8
+):
     """An Annex B stream of `count` pictures at 100 a second.
 
     padded: a constant bitrate, filled up with filler units (H.264 type 12), as hardware encoders do.
+    block: HEVC's smallest one. With 16 an encoder codes 1088 lines, as some hardware does.
     one_picture_buffer: no picture is much larger than the others; without it a keyframe is several times their size."""
     path, ffmpeg = pathlib.Path(path), shutil.which("ffmpeg")
     if not ffmpeg:
@@ -59,8 +62,15 @@ def clip(path, count=200, moving=True, black=False, mbit=20.0, padded=False, sli
     buffer = f"{mbit * 1000 / FPS * (1.5 if one_picture_buffer else 25):.0f}k"
     hrd = ":nal-hrd=cbr" if padded else ""
     how = {
-        "h264": ["-c:v", "libx264", "-profile:v", "high", "-x264-params", f"repeat-headers=1:scenecut=0:sliced-threads=0:slices={slices}{hrd}"],
-        "hevc": ["-c:v", "libx265", "-x265-params", f"repeat-headers=1:scenecut=0:slices={slices}:log-level=error"],
+        "h264": [
+            "-c:v",
+            "libx264",
+            "-profile:v",
+            "high",
+            "-x264-params",
+            f"repeat-headers=1:scenecut=0:sliced-threads=0:slices={slices}{hrd}",
+        ],
+        "hevc": ["-c:v", "libx265", "-x265-params", f"repeat-headers=1:scenecut=0:slices={slices}:min-cu-size={block}:log-level=error"],
     }[codec]
     words = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS)]
     words += ["-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-pix_fmt", "yuv420p", *how]
@@ -92,3 +102,23 @@ def stripped(path, to):
     data = pathlib.Path(path).read_bytes()
     pathlib.Path(to).write_bytes(b"".join(data[start:end] for kind, start, end in units(data) if kind != 12))
     return pathlib.Path(to)
+
+
+def pictures_of(data):
+    """The stream of each picture, with all its slices and what stands before them."""
+    out, start, sliced = [], 0, False
+    for kind, at, _ in units(data):
+        slice_ = kind in (1, 5)
+        if sliced and ((slice_ and data[at + 4] & 0x80) or 6 <= kind <= 9):  # first_mb_in_slice is 0
+            begin = at - 1 if data[at - 1] == 0 else at
+            out.append(data[start:begin])
+            start, sliced = begin, False
+        sliced |= slice_
+    return [*out, data[start:]]
+
+
+def without_slice(picture, number):
+    """The picture's stream with one of its slices missing."""
+    slices = [(start, end) for kind, start, end in units(picture) if kind in (1, 5)]
+    start, end = slices[number]
+    return picture[:start] + picture[end:]

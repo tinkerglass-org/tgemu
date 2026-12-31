@@ -137,11 +137,15 @@ def fx_template(t):
 
 
 def fx_pcdisplay(t):
-    """It takes the screen and the buttons, and BACK gives both back."""
+    """It takes the screen for a picture that it decodes, and the buttons, and BACK gives both back."""
     ready(t)
     before = screen(t)
     t.tg("dev", "open", "pcdisplay")
     t.expect(t.wait(lambda: screen(t) != before, 5), "PC Display does not take the screen")
+    video = (t.m.dev / "display/plane").read_text().split("plane 5")[0]
+    t.expect(
+        "fmt: yuv420sp-8" in video, f"its waiting screen is not decoded: {video} {t.m.read(f'{DATA}/run/pcdisplay/bridge.log')[-600:]}"
+    )
     time.sleep(2.5)  # it takes no BACK in its first 2 s
     t.m.press("BACK")
     t.expect(t.wait(lambda: screen(t) == before, 8), f"BACK does not end PC Display: {t.m.read(f'{DATA}/run/pcdisplay/status')}")

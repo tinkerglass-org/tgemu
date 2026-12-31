@@ -23,6 +23,8 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 | Changed | the few lines in `patches/goggles-x86.patch` and `patches/analog-x86.patch` |
 | Not there | DJI's video link; the Analog mod's radio is a recording or the made-up 5.8 GHz air (`./tgemu goggles analog FILE.iqp`, `--air`) |
 
+What the display and the decoder do as the real ones, and settings for them: [display.md](display.md).
+
 ## Performance
 
 ```sh

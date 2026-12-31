@@ -60,6 +60,13 @@ commit = "304ff018c93c9aaf6b836a50a16caaed910443ed"
 licence = "AGPL-3.0"
 why = "the Analog mod's decoder"
 
+[source.pcdisplay]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-pcdisplay"
+commit = "dbb8918a724cf8431118202a996f48dca891c640"
+version = "0.9.0"
+licence = "AGPL-3.0"
+why = "a newer PC Display than the platform's, for the tests of a PC's picture (docs/display.md)"
+
 # Home HUD is a local mod: local.toml names its checkout, and DJI's emulator installs it when present.
 [source.homehud]
 url = ""

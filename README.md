@@ -57,6 +57,6 @@ after about 40 s. In VS Code: "Reopen in Container". macOS and Windows: a Linux 
 
 ## More
 
-[Test your mod](docs/test-your-mod.md) · [The goggles](docs/goggles.md) · [DJI's own menus](docs/dji.md) · [The whole firmware](docs/vm.md) · [Wi-Fi and a PC's picture](docs/wifi.md) · [Analog video and IQ](docs/analog.md) · [The ESP32 board](docs/board.md) · [Add a part](docs/add-a-part.md) · [Contribute](CONTRIBUTING.md) · [Words](docs/words.md)
+[Test your mod](docs/test-your-mod.md) · [The goggles](docs/goggles.md) · [DJI's own menus](docs/dji.md) · [The whole firmware](docs/vm.md) · [Wi-Fi](docs/wifi.md) · [The display and a PC's picture](docs/display.md) · [Analog video and IQ](docs/analog.md) · [The ESP32 board](docs/board.md) · [Add a part](docs/add-a-part.md) · [Contribute](CONTRIBUTING.md) · [Words](docs/words.md)
 
 AGPL-3.0-or-later; files under other terms are in [NOTICE](NOTICE). Not affiliated with DJI, RadioMaster or EdgeTX.

@@ -1,4 +1,4 @@
-# Wi-Fi and a PC's picture
+# Wi-Fi
 
 Two models. Neither is a measurement of your Wi-Fi.
 
@@ -53,7 +53,7 @@ captures had about 3 ms, through a mesh with a second radio hop that is not mode
 
 ## PC Display through it
 
-`tests/test_apps_pcdisplay_wifi.py` runs PC Display's bridge with a client behind this link. By hand, for a bridge that listens on 7000:
+`tests/test_apps_pcdisplay_wifi.py` runs PC Display's bridge with a client behind this link; what the panel shows of it: [display.md](display.md). By hand, for a bridge that listens on 7000:
 
 ```sh
 python -m apps.wifi_link --to 7000 --stalls bad                          # prints the port for the PC

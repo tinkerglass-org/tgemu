@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The performance probe: it samples the emulated goggles' processes, attributes them to the mods and parts, and a budget fails."""
 
+import contextlib
+import io
 import json
 import pathlib
 import subprocess
 import sys
 import tempfile
+from unittest import mock
 
 from chain.paths import ROOT
-from goggles import perf
+from goggles import perf, run
 
 
 def of(pid, ticks, rss, began=1):
@@ -40,8 +43,18 @@ def numbers():
         assert perf.budget_failures(result, budget) == ([want] if want else []), (budget, perf.budget_failures(result, budget))
 
 
+def beside_a_flight():
+    """A flight in the air lies behind the goggles' picture. Saying so must not get into the JSON."""
+    out = io.StringIO()
+    video = pathlib.Path("20260101-000000-1-flight/video")
+    with mock.patch.object(run, "flight", return_value=video), mock.patch.object(run, "Machine"), contextlib.redirect_stdout(out):
+        run.ours()
+    assert not out.getvalue(), out.getvalue()
+
+
 def main():
     numbers()
+    beside_a_flight()
     with tempfile.TemporaryDirectory(prefix="tgemu-perf-") as name:
         folder = pathlib.Path(name)
         budget = folder / "budget.json"

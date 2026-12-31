@@ -108,7 +108,7 @@ def ours():
     machine = Machine(name="platform", video=video)
     machine.boot()
     if video:
-        print(f"behind it: {video.parent.name}", flush=True)
+        print(f"behind it: {video.parent.name}", file=sys.stderr, flush=True)
         machine.ask(flight="10")
     return machine
 

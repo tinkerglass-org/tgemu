@@ -13,6 +13,7 @@ from chain.run import load, needs
 from setup import recipes
 
 LIMIT = 900  # s for one of them
+SKIPPED = 77  # the exit code of a test that finds that it cannot judge here
 
 
 @dataclasses.dataclass
@@ -30,11 +31,14 @@ NEEDS = {
     "analog_iq": ("camera", "analog"),
     "apps_network": ("apps",),
     "apps_pcdisplay": ("apps",),
+    "apps_pcdisplay_shown": ("apps",),
+    "apps_pcdisplay_wifi": ("apps",),
     "apps_screencast": ("apps",),
     "betaflight": ("betaflight",),
     "betaflight_late": ("betaflight",),
     "board": ("board",),
     "camera": ("camera",),
+    "display": ("apps",),
     "flight": ("betaflight",),
     "perf": ("goggles",),
     "radio": ("edgetx", "elrs"),
@@ -96,14 +100,18 @@ def run(only, listed, beside):
     if not todo:
         print("nothing to test here: ./tgemu setup")
         return 1
-    failed = 0
+    failed = skipped = 0
     with concurrent.futures.ThreadPoolExecutor(beside or min(6, max(1, len(os.sched_getaffinity(0)) // 4))) as pool:
         futures = {pool.submit(run_one, task): task for task in todo}
         for future in concurrent.futures.as_completed(futures):
             code, took, text = future.result()
+            if code == SKIPPED:
+                skipped += 1
+                print(f"skip {futures[future].name:28s} {took:5.1f} s  {last_line(text)}", flush=True)
+                continue
             failed += code != 0
             print(f"{'FAIL' if code else 'ok  '} {futures[future].name:28s} {took:5.1f} s  {last_line(text)}", flush=True)
             for line in [line for line in text.splitlines()[-12:] if line.strip()] if code else []:
                 print(f"     | {line.strip()}", flush=True)
-    print(f"{len(todo) - failed} of {len(todo)} ok, {failed} failed, {len(out)} skipped")
+    print(f"{len(todo) - failed - skipped} of {len(todo)} ok, {failed} failed, {len(out) + skipped} skipped")
     return 1 if failed else 0

@@ -541,6 +541,7 @@ EXPORT unsigned DuThemeTheme_GetColor(void) { return EwPackColor(255, 204, 0, 25
 
 /* ---- buttons. The joystick's come from the MCU, and the UI itself passes them on as keys, through uinput: Quality of Life turns them there ---- */
 static int keys[2], stick, uinput;
+static unsigned char held[KEY_CNT / 8];
 void _ZN16UserInputManager15handleUserInputEi(int);
 void *_ZN10VstManager11getInstanceEv(void);
 int _ZNK10VstManager11getVstStateEv(void *);
@@ -588,6 +589,13 @@ static void pressed(int code) {
     } else if (code == OK || code == RIGHT) menu_open(&main_source, &__vmt_DuThemedControlsMainMenu, "Menu");
     else if (code == DOWN) quick_bar();
 }
+/* As DJI's UI does: a key is down until its release is seen, and a second press of it is none. */
+static int changes(int code, int value) {
+    const unsigned char bit = (unsigned char)(1u << code % 8);
+    const int was = (held[code / 8] & bit) != 0;
+    held[code / 8] = (unsigned char)(value ? held[code / 8] | bit : held[code / 8] & ~bit);
+    return was != (value != 0);
+}
 static void input_turn(void) {
     struct input_event e[16];
     ssize_t n;
@@ -603,7 +611,7 @@ static void input_turn(void) {
     for (int k = 0; k < 2; k++)
         while ((n = read(keys[k], e, sizeof e)) > 0)
             for (size_t i = 0; i < (size_t)n / sizeof *e; i++)
-                if (e[i].type == EV_KEY && e[i].value == 1) pressed(e[i].code);
+                if (e[i].type == EV_KEY && changes(e[i].code, e[i].value) && e[i].value == 1) pressed(e[i].code);
 }
 
 /* ---- all of it ---- */

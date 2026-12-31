@@ -31,7 +31,7 @@ for (const b of document.querySelectorAll("[data-key]")) {
   b.addEventListener("click", (e) => {
     if (!e.detail) {
       key(b.dataset.key, true);
-      setTimeout(() => key(b.dataset.key, false), 80);
+      setTimeout(() => key(b.dataset.key, false), 150);
     }
   });
   for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(end, () => key(b.dataset.key, false));
@@ -62,6 +62,7 @@ $("#armed").onchange = (e) => {
   if (e.target.checked) $("#drone").checked = true;
   flight();
 };
+$("#worn").onchange = (e) => tell({ wear: e.target.checked });
 
 function row(line) {
   const m = /^\S+T([\d:]+)\.\d+Z (\w) (\S+?)\[\d+\] (.*)$/.exec(line);

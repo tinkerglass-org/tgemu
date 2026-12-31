@@ -30,9 +30,14 @@ def tree(platform, to=PLATFORM, for_goggles=False):
     """The platform's tree to build in, with each mod at the commit that its stack.json names.
     for_goggles: as it is, for ARM."""
     fetch.copy(platform, to)
+    manager = json.loads((to / "package.json").read_text())["packageManager"].partition("+")[0]
     stack = to / "stack.json"
     for name, mod in json.loads(stack.read_text())["mods"].items():
-        fetch.copy(pinned(name, mod["url"], mod["rev"]), to / "mods-external" / name)
+        there = fetch.copy(pinned(name, mod["url"], mod["rev"]), to / "mods-external" / name)
+        if (there / "pnpm-lock.yaml").exists():
+            recipes.run("npx", "-y", manager, "install", "--frozen-lockfile", "--ignore-scripts", "--ignore-workspace", cwd=there)
+        if mod.get("make"):  # what the mod has no copy of in git
+            recipes.run("node", mod["make"], cwd=there)
     stack.unlink()  # else the build fetches the mods by itself
     if not for_goggles:
         shutil.rmtree(to / "mods/analog", ignore_errors=True)
@@ -48,7 +53,6 @@ def tree(platform, to=PLATFORM, for_goggles=False):
         (analog / "camera").mkdir(exist_ok=True)
         for name in ("field.h", "geo.h", "geo.c", "world.c", "world.h"):
             shutil.copy(ROOT / "camera" / name, analog / "camera" / name)
-    manager = json.loads((to / "package.json").read_text())["packageManager"].partition("+")[0]
     recipes.run("npx", "-y", manager, "install", "--frozen-lockfile", "--reporter=append-only", cwd=to)
     git = ["git", "-C", to, "-c", "user.name=tgemu", "-c", "user.email=tgemu@localhost"]
     for words in (
@@ -124,8 +128,8 @@ def releases():
             manifest["build"]["preload"]["cflags"] = ["-DBAD"]
         (folder / "mod.json").write_text(json.dumps(manifest))
         tg("pack", "--dir", folder)
-        made = max([*folder.rglob("*.zip"), *(PLATFORM / "out").rglob("*.zip")], key=lambda p: p.stat().st_mtime)
-        shutil.copy(made, out / f"{name}.zip")
+        # by its name: for a mod of two of DJI's goggles there is one for each, written at the same time
+        shutil.copy(PLATFORM / "out/tinkerglass-mod.zip", out / f"{name}.zip")
     shutil.rmtree(work)
 
 
@@ -154,7 +158,7 @@ def stand_ins():
     """DJI's programs and libraries, by ours (ui/), and the small tools of the goggles' shell."""
     from setup.recipes import native
 
-    names = "duml_hal duml_frwk app_util sysmode_util ew_gls mdcclient mdcbuffer shim nochown dji_glasses wifi_card panel flash"
+    names = "duml_hal duml_vcodec duml_frwk app_util sysmode_util ew_gls mdcclient mdcbuffer shim nochown dji_glasses wifi_card panel flash"
     native(*names.split())
     shutil.rmtree(SYSTEM, ignore_errors=True)
     shutil.copytree(BUILD / "native/system", SYSTEM)
@@ -166,9 +170,9 @@ def stand_ins():
         (binary / name).symlink_to("hostapd")
     (binary / "ip").symlink_to("/usr/sbin/ip")
     (binary / "dnsmasq").symlink_to("/usr/sbin/dnsmasq")
+    shutil.copy(shutil.which("ffmpeg") or "ffmpeg", binary / "ffmpeg")  # behind vcodec.c
     for tool in (ROOT / "goggles/system").iterdir():
         shutil.copy(tool, binary / tool.name)
-    shutil.copy(ROOT / "goggles/ui/rig.h", SYSTEM / "rig.h")
     (SYSTEM / "build.prop").write_text(
         "ro.build.id=PD1A.180720.031\n"
         "ro.build.display.id=e3t_zv902-userdebug 9 PD1A.180720.031 38460 test-keys\n"

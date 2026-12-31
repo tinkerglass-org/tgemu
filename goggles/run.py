@@ -18,10 +18,10 @@ from typing import Any
 from chain import child
 from chain.paths import BIN, ROOT, RUNS
 from chain.run import answers
-from goggles import tg
+from goggles import head, tg
 from goggles.build import RIG, VERSION
 from goggles.machine import Machine, new_folder
-from goggles.seen import Failed, Seen, last
+from goggles.seen import HOLD, Failed, Seen, last
 
 WHAT = f"{RIG}/bundle-{VERSION}.zip"
 
@@ -108,7 +108,7 @@ def ours():
     machine = Machine(name="platform", video=video)
     machine.boot()
     if video:
-        print(f"behind it: {video.parent.name}", flush=True)
+        print(f"behind it: {video.parent.name}", file=sys.stderr, flush=True)
         machine.ask(flight="10")
     return machine
 
@@ -131,6 +131,31 @@ def serve(port, install=True, ui="standin", more=(), seconds=60):
             print("./tgemu goggles tg status    # `tg` for these goggles, and only these", flush=True)
         with contextlib.suppress(KeyboardInterrupt):
             page.serve(life, port)
+    return 0
+
+
+DRONE = {"gone": "00", "connected": "10", "armed": "11"}
+
+
+def turn(machine, words):
+    """YAW PITCH ROLL, swing DEGREES SECONDS [AXIS], or a file with a track."""
+    options = argparse.ArgumentParser(
+        prog="tgemu goggles head", description="YAW PITCH ROLL in degrees; swing DEGREES SECONDS [yaw|pitch|roll]; or FILE"
+    )
+    options.add_argument("how", nargs="+", help="FILE has a line for each pose: seconds yaw pitch roll")
+    options.add_argument("--repeat", action="store_true", help="begin the file again when it is over, not stay at its end")
+    chosen = options.parse_args(words)
+    try:
+        if chosen.how[0] == "swing":
+            degrees, seconds, *axis = chosen.how[1:]
+            what = {"track": head.swing(float(degrees), float(seconds), *axis), "repeats": True}
+        elif len(chosen.how) == 3:
+            what = [float(word) for word in chosen.how]
+        else:
+            what = {"track": head.track(pathlib.Path(chosen.how[0]).read_text()), "repeats": chosen.repeat}
+    except (ValueError, TypeError, OSError) as error:
+        sys.exit(f"goggles head: {error}")
+    machine.ask(head=what)
     return 0
 
 
@@ -179,7 +204,24 @@ def command(words):
         machine.blink()
         return 0
     if verb == "key":
-        last().press(*rest)
+        options = argparse.ArgumentParser(prog="tgemu goggles key")
+        options.add_argument("keys", nargs="+", metavar="KEY", help="UP, DOWN, LEFT, RIGHT, OK, BACK; TAP; SWIPE with DJI's own UI")
+        options.add_argument("--hold", type=float, default=HOLD, metavar="S", help=f"seconds that each stays down (default {HOLD})")
+        options.add_argument("--gap", type=float, default=0.15, metavar="S", help="seconds between them (default 0.15)")
+        chosen = options.parse_args(rest)
+        last().press(*(key.upper() for key in chosen.keys), hold=chosen.hold, gap=chosen.gap)
+        return 0
+    if verb == "head":
+        return turn(last(), rest)
+    if verb == "wear":
+        options = argparse.ArgumentParser(prog="tgemu goggles wear", description="With DJI's own UI: put them on, or take them off.")
+        options.add_argument("how", choices=("on", "off"))
+        last().ask(wear=options.parse_args(rest).how == "on")
+        return 0
+    if verb == "drone":
+        options = argparse.ArgumentParser(prog="tgemu goggles drone", description="What DJI's link tells the goggles of a drone.")
+        options.add_argument("how", choices=DRONE)
+        last().ask(flight=DRONE[options.parse_args(rest).how])
         return 0
     if verb == "perf":
         from goggles import perf
@@ -194,7 +236,8 @@ def command(words):
 
         return analog.command(rest)
     sys.exit(
-        f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key ..., snap FILE, sound [FILE], "
+        f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key [--hold S] KEY..., head ..., "
+        "drone ..., wear on|off, snap FILE, sound [FILE], "
         "check [NAME], perf, validate FOLDER, analog FILE.iqp"
     )
 
@@ -233,7 +276,7 @@ def state(life):
         "armed": m.path("/data/tinkerglass/state/armed").exists(),
         "crash": m.read("/data/tinkerglass/state/last_crash").strip(),
         "usb": m.read("/dev/props/sys.usb.state"),
-        "flight": m.read("/dev/flight").strip(),
+        "flight": flown.read_text().strip() if (flown := pathlib.Path(m.config.get("flight", ""))).is_file() else "",
     }
 
 

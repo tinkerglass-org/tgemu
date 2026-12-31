@@ -2,18 +2,15 @@
 /* Stands in for DJI's message bus, as far as the hub uses it (device/core/hub/mcu_duss.c): two addresses, one owner each, and the MCU that sends
  * the head's attitude 100 times a second while it is told to. Whether it is told to outlives every program, as on the goggles: /dev/mcu. */
 #include <fcntl.h>
-#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
-#include <sys/mman.h>
-#include <time.h>
 #include <unistd.h>
 
-#include "rig.h"
+#include "head.h"
 
 #define EXPORT __attribute__((visibility("default")))
 enum { TAKEN = -1007, MCU = 0x1902, DIAG = 0x1e07, PLAYER = 0x1e03, SET_ATTITUDE = 0x150031 };
@@ -47,23 +44,18 @@ static int mcu_on(void) {
 
 static void *stream(void *arg) {
     client *c = arg;
-    const int fd = open(RIG_HEAD, O_RDONLY | O_CLOEXEC);
-    const float *head = fd < 0 ? MAP_FAILED : mmap(NULL, 12, PROT_READ, MAP_SHARED, fd, 0);
-    for (uint32_t us = 0; head != MAP_FAILED; us += 10000, usleep(10000)) {
+    const rig_head *head = head_open(RIG_HEAD);
+    head_packet packet;
+    if (!head) return NULL;
+    for (int64_t at = 0;;) {
+        head_next(head, &at, &packet);
         if (!mcu_on()) continue;
-        const float half = 3.14159265f / 360, y = head[0] * half, p = head[1] * half, r = head[2] * half;
-        const float q[4] = { cosf(r) * cosf(p) * cosf(y) + sinf(r) * sinf(p) * sinf(y),
-                             sinf(r) * cosf(p) * cosf(y) - cosf(r) * sinf(p) * sinf(y),
-                             cosf(r) * sinf(p) * cosf(y) + sinf(r) * cosf(p) * sinf(y),
-                             cosf(r) * cosf(p) * sinf(y) - sinf(r) * sinf(p) * cosf(y) };
-        uint8_t raw[sizeof(message) + 26] = { 0 };
+        uint8_t raw[sizeof(message) + sizeof packet] = { 0 };
         message *m = (message *)raw;
-        const uint16_t rate = 100;
-        m->id = 0x150032, m->len = 26;
-        memcpy(m->data, q, 16), memcpy(m->data + 16, &us, 4), memcpy(m->data + 24, &rate, 2);
+        m->id = 0x150032, m->len = sizeof packet;
+        memcpy(m->data, &packet, sizeof packet);
         c->attitude.request(c, m, c->attitude.user);
     }
-    return NULL;
 }
 
 EXPORT int duss_sketch_initialize(void *attributes) {

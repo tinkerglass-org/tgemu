@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Under every program of the rig (/etc/ld.so.preload in its root): the few devices that a PC cannot give without being root of the real machine.
  *
- *   /dev/input/event*, /dev/uinput, /dev/stick   sockets to init's input server (goggles/init.py), which act like evdev and uinput
+ *   /dev/input/event*, /dev/uinput, /dev/stick   sockets to the input server (evdev.h), which acts like evdev and uinput
  *   the kernel's boot id                         that of this boot of the rig
  *   SELinux domains                              can be asked for, and change nothing
  *   sync(), syncfs() and a remount to read-only  told to the flash (goggles/flash.c), which a FUSE file system does not hear of
@@ -13,7 +13,6 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <linux/input.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -30,55 +29,17 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "rig.h"
+#include "evdev.h"
 
 #define EXPORT __attribute__((visibility("default")))
-#define FDS    1024
-enum { NOT_OURS = 0, UINPUT = 1, STICK = 2, EVENT = 3 }; /* EVENT + n */
-static unsigned char what[FDS];
-
-static long kernel(long n, long a, long b, long c, long d, long e, long f) {
-    long r;
-    register long r10 __asm__("r10") = d;
-    register long r8 __asm__("r8") = e;
-    register long r9 __asm__("r9") = f;
-    __asm__ volatile("syscall" : "=a"(r) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8), "r"(r9) : "rcx", "r11", "memory");
-    if (r < 0 && r > -4096) {
-        errno = (int)-r;
-        return -1;
-    }
-    return r;
-}
-#define K(n, a, b, c, d) kernel(n, (long)(a), (long)(b), (long)(c), (long)(d), 0, 0)
-
-static int device(const char *path, int flags) {
-    int kind = NOT_OURS;
-    if (!strncmp(path, "/dev/input/event", 16)) {
-        if (K(SYS_access, path, F_OK, 0, 0) < 0) return -1;
-        kind = EVENT + (path[16] - '0') * 10 * (path[17] != 0) + (path[17] ? path[17] : path[16]) - '0';
-    } else if (!strcmp(path, "/dev/uinput")) kind = UINPUT;
-    else if (!strcmp(path, "/dev/stick")) kind = STICK;
-    struct sockaddr_un a = { .sun_family = AF_UNIX, .sun_path = RIG_INPUT_SOCKET };
-    const int fd = (int)K(SYS_socket, AF_UNIX, SOCK_STREAM | (flags & O_CLOEXEC ? SOCK_CLOEXEC : 0), 0, 0);
-    if (fd < 0) return -1;
-    struct input_event hello = { .type = RIG_HELLO, .code = (unsigned short)kind, .value = (flags & O_ACCMODE) != O_WRONLY };
-    if (fd >= FDS || K(SYS_connect, fd, &a, sizeof a, 0) < 0 || K(SYS_write, fd, &hello, sizeof hello, 0) != sizeof hello) {
-        K(SYS_close, fd, 0, 0, 0);
-        errno = ENODEV;
-        return -1;
-    }
-    char ready;
-    K(SYS_read, fd, &ready, 1, 0); /* the server knows us: no event from here on is missed */
-    if (flags & O_NONBLOCK) K(SYS_fcntl, fd, F_SETFL, O_RDWR | O_NONBLOCK, 0);
-    what[fd] = (unsigned char)kind;
-    return fd;
+static int evdev_is(const char *path) {
+    return path && !strncmp(path, "/dev/", 5) &&
+           (!strncmp(path, "/dev/input/event", 16) || !strcmp(path, "/dev/uinput") || !strcmp(path, "/dev/stick"));
 }
 
 static int do_open(int dir, const char *path, int flags, int mode) {
+    if (evdev_is(path)) return evdev_open(path, flags);
     if (path && path[0] == '/') {
-        if (!strncmp(path, "/dev/", 5) &&
-            (!strncmp(path, "/dev/input/event", 16) || !strcmp(path, "/dev/uinput") || !strcmp(path, "/dev/stick")))
-            return device(path, flags);
         if (!strcmp(path, "/proc/sys/kernel/random/boot_id")) path = "/dev/boot_id";
         if (!strncmp(path, "/proc/self/attr/", 16)) path = !strcmp(path + 16, "exec") ? "/dev/null" : "/dev/domain";
     }
@@ -101,49 +62,13 @@ EXPORT int __open_2(const char *path, int flags) { return do_open(AT_FDCWD, path
 EXPORT int __open64_2(const char *path, int flags) { return do_open(AT_FDCWD, path, flags, 0); }
 
 EXPORT int close(int fd) {
-    if (fd >= 0 && fd < FDS) what[fd] = NOT_OURS;
+    evdev_close(fd);
     return (int)K(SYS_close, fd, 0, 0, 0);
 }
 
-static const char *names(void) { /* RIG_NAME bytes of name, then the keys that are down, for each event device */
-    static const char *map;
-    if (map) return map;
-    const int fd = (int)K(SYS_openat, AT_FDCWD, RIG_INPUT_STATE, O_RDONLY | O_CLOEXEC, 0);
-    void *m = fd < 0 ? MAP_FAILED : mmap(NULL, RIG_STATE * RIG_DEVICES, PROT_READ, MAP_SHARED, fd, 0);
-    if (fd >= 0) K(SYS_close, fd, 0, 0, 0);
-    return map = m == MAP_FAILED ? NULL : m;
-}
-
 static int do_ioctl(int fd, unsigned long request, long arg) {
-    const unsigned r = (unsigned)request;
-    if (fd < 0 || fd >= FDS || what[fd] < EVENT || _IOC_TYPE(r) != 'E') return (int)K(SYS_ioctl, fd, request, arg, 0);
-    const char *state = names();
-    if (!state) {
-        errno = ENODEV;
-        return -1;
-    }
-    state += (what[fd] - EVENT) * RIG_STATE;
-    size_t n = _IOC_SIZE(r);
-    if (r == EVIOCGRAB) {
-        const struct input_event ask = { .type = RIG_GRAB, .value = arg != 0 };
-        return K(SYS_write, fd, &ask, sizeof ask, 0) == sizeof ask ? 0 : -1;
-    }
-    if (_IOC_NR(r) == _IOC_NR(EVIOCGNAME(0))) {
-        if (n > strlen(state) + 1) n = strlen(state) + 1;
-        memcpy((void *)arg, state, n);
-        return (int)n;
-    }
-    if (_IOC_NR(r) == _IOC_NR(EVIOCGKEY(0))) {
-        if (n > RIG_STATE - RIG_NAME) n = RIG_STATE - RIG_NAME;
-        memcpy((void *)arg, state + RIG_NAME, n);
-        return (int)n;
-    }
-    if (_IOC_NR(r) == _IOC_NR(EVIOCGVERSION)) {
-        *(int *)arg = EV_VERSION;
-        return 0;
-    }
-    memset((void *)arg, 0, n);
-    return 0;
+    int out;
+    return evdev_ioctl(fd, request, (void *)arg, &out) ? out : (int)K(SYS_ioctl, fd, request, arg, 0);
 }
 EXPORT int ioctl(int fd, unsigned long request, ...) {
     va_list ap;
@@ -155,10 +80,8 @@ EXPORT int ioctl(int fd, unsigned long request, ...) {
 
 EXPORT int fstat(int fd, struct stat *st) {
     const int r = (int)K(SYS_fstat, fd, st, 0, 0);
-    if (r || fd < 0 || fd >= FDS || !what[fd]) return r;
-    st->st_mode = S_IFCHR | 0660;
-    st->st_rdev = what[fd] == UINPUT ? makedev(10, 223) : what[fd] == STICK ? makedev(10, 1) : makedev(13, 64 + what[fd] - EVENT);
-    return 0;
+    if (!r) evdev_stat(fd, st);
+    return r;
 }
 EXPORT int fstat64(int fd, struct stat64 *st) { return fstat(fd, (struct stat *)st); }
 

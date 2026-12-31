@@ -4,6 +4,8 @@
  *   panel DIR FRAME [VIDEO]    puts the stand-in's planes together as the panel would, into the frame file FRAME (rig.h). DIR is the rig's
  *                              /dev/display. Lowest first: what is behind (grey, or the emulator's drone picture of the run whose `video` file is
  *                              VIDEO), then the planes by their place. Two on one place: the display drops one, here that with the higher number.
+ *                              In the 3D timing it is the left eye's 1280x720, in the upper left corner: the rest stays from before, as in a
+ *                              real write-back. The right eye's goes to FRAME.right.
  *   panel --eye FRAME OUT      makes JPEGs of any frame file while somebody looks: struct out below. This part knows nothing of who draws.
  *   panel --home FILE          the plain picture of the stand-in's home screen
  */
@@ -30,6 +32,8 @@
 
 #define W    1920
 #define H    1080
+#define W_3D 1280
+#define H_3D 720
 #define ROOM (4 << 20)
 typedef struct {
     uint32_t seq, w, jpeg_len, h; /* even seq: whole */
@@ -72,11 +76,12 @@ static const void *buffer(const char *name, size_t need) { /* "/dev/display/dmab
 /* A program that ended lets go of its lock: its planes go off, its buffers away. */
 static void sweep(rig_panel *panel) {
     char path[700];
-    for (int i = 0; i < RIG_PLANES; i++) {
-        snprintf(path, sizeof path, "%s/lock%d", dir, i);
+    for (int n = 0; n < RIG_EYES * RIG_PLANES; n++) {
+        rig_plane *p = &panel->plane[n / RIG_PLANES][n % RIG_PLANES];
+        snprintf(path, sizeof path, "%s/lock%d%s", dir, n % RIG_PLANES, n < RIG_PLANES ? "" : "-right");
         const int fd = open(path, O_RDONLY | O_CLOEXEC);
         if (fd < 0) continue;
-        if (panel->plane[i].on && flock(fd, LOCK_EX | LOCK_NB) == 0) panel->plane[i].on = 0;
+        if (p->on && flock(fd, LOCK_EX | LOCK_NB) == 0) p->on = 0;
         close(fd);
     }
     DIR *d = opendir(dir);
@@ -151,11 +156,17 @@ static inline uint32_t over(uint32_t c, uint32_t under) {
     const uint32_t a = 255 - (c >> 24), rb = (under & 0xff00ff) * a + 0x800080, g = (under >> 8 & 0xff) * a + 0x80;
     return c + (((rb + (rb >> 8 & 0xff00ff)) >> 8 & 0xff00ff) | ((g + (g >> 8)) & 0xff00));
 }
-static void lay(uint32_t *to, const rig_plane *p) {
-    if (!p->w || !p->h || p->stride < p->w) return;
+static void lay(uint32_t *to, const rig_plane *given, int w, int h) {
+    rig_plane cut = *given;
+    if (!cut.w || !cut.h || cut.stride < cut.w) return;
+    if (cut.cw && (cut.cx >= cut.w || cut.cy >= cut.h)) return;
+    const uint32_t cx = cut.cw ? cut.cx : 0, cy = cut.cw ? cut.cy : 0;
+    const uint32_t cw = cut.cw && cut.cw < cut.w - cx ? cut.cw : cut.w - cx, ch = cut.cw && cut.ch < cut.h - cy ? cut.ch : cut.h - cy;
+    if (!cut.nv12 && cut.w > (uint32_t)w) cut.stride = (uint32_t)w * 4; /* lines of the panel's length: DJI's UI comes out garbled in 3D */
+    const rig_plane *p = &cut;
     const int x0 = p->x < 0 ? -p->x : 0, y0 = p->y < 0 ? -p->y : 0;
-    const int x1 = p->x + (int)p->w > W ? W - p->x : (int)p->w;
-    const int y1 = p->y + (int)p->h > H ? H - p->y : (int)p->h;
+    const int x1 = p->x + (int)cw > w ? w - p->x : (int)cw;
+    const int y1 = p->y + (int)ch > h ? h - p->y : (int)ch;
     if (x0 >= x1 || y0 >= y1) return;
     const size_t need = p->nv12 ? (size_t)p->chroma + (size_t)p->stride * ((p->h + 1) / 2) : (size_t)p->stride * p->h;
     const uint8_t *b = buffer(p->buffer, need);
@@ -164,7 +175,7 @@ static void lay(uint32_t *to, const rig_plane *p) {
     for (int y = y0; y < y1; y++) {
         uint32_t *o = to + (size_t)(y + p->y) * W;
         if (!p->nv12) {
-            const uint32_t *s = (const uint32_t *)(const void *)(b + (size_t)y * p->stride);
+            const uint32_t *s = (const uint32_t *)(const void *)(b + (size_t)(y + (int)cy) * p->stride) + cx;
             if (!p->global)
                 for (int x = x0; x < x1; x++) o[x + p->x] = over(s[x], o[x + p->x]);
             else
@@ -175,9 +186,10 @@ static void lay(uint32_t *to, const rig_plane *p) {
                 }
             continue;
         }
-        const uint8_t *l = b + (size_t)y * p->stride, *uv = b + p->chroma + (size_t)(y / 2) * p->stride;
+        const int from = y + (int)cy;
+        const uint8_t *l = b + (size_t)from * p->stride + cx, *uv = b + p->chroma + (size_t)(from / 2) * p->stride;
         for (int x = x0; x < x1; x++) {
-            const int c = 298 * (l[x] - 16) + 128, u = uv[x & ~1] - 128, v = uv[x | 1] - 128;
+            const int in = x + (int)cx, c = 298 * (l[x] - 16) + 128, u = uv[in & ~1] - 128, v = uv[in | 1] - 128;
             int r = (c + 459 * v) >> 8, g = (c - 55 * u - 136 * v) >> 8, bl = (c + 541 * u) >> 8;
             r = r < 0 ? 0 : r > 255 ? 255 : r, g = g < 0 ? 0 : g > 255 ? 255 : g, bl = bl < 0 ? 0 : bl > 255 ? 255 : bl;
             o[x + p->x] = 0xff000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
@@ -272,6 +284,40 @@ static void eye(const char *frame, const char *to) {
     }
 }
 
+/* The planes of one eye over what is behind them, w x h of it, into FRAME. */
+static void compose(rig_frame *f, const uint32_t *under, const rig_plane *planes, int w, int h) {
+    uint32_t *px = (uint32_t *)(f + 1);
+    __atomic_fetch_add(&f->seq, 1, __ATOMIC_ACQ_REL);
+    for (int y = 0; y < h; y++) memcpy(px + (size_t)y * W, under + (size_t)y * W, (size_t)w * 4);
+    for (unsigned place = 0; place < 8; place++)
+        for (int i = 0; i < RIG_PLANES; i++)
+            if (planes[i].on && planes[i].order == place && planes[i].buffer[0]) {
+                lay(px, &planes[i], w, h);
+                break;
+            }
+    __atomic_fetch_add(&f->seq, 1, __ATOMIC_ACQ_REL);
+}
+
+static rig_frame *frame_file(const char *path) {
+    rig_frame *f = shared(path, sizeof *f + W * H * 4);
+    if (!f) exit(1);
+    f->w = W, f->h = H, f->stride = W * 4, f->magic = RIG_FRAME_MAGIC;
+    return f;
+}
+
+/* As their owners left them, each whole. */
+static void read_planes(rig_plane *to, const rig_plane *from) {
+    for (int i = 0; i < RIG_PLANES; i++) {
+        uint32_t seq;
+        int tries = 0; /* a writer that was killed in between leaves the counter odd */
+        do {
+            seq = __atomic_load_n(&from[i].seq, __ATOMIC_ACQUIRE);
+            to[i] = from[i];
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        } while (seq % 2 && ++tries < 40 && !usleep(50));
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "--home")) return home_picture(argv[2]);
     prctl(PR_SET_PDEATHSIG, SIGKILL);
@@ -281,9 +327,7 @@ int main(int argc, char **argv) {
     char path[700];
     snprintf(path, sizeof path, "%s/panel", dir);
     rig_panel *panel = shared(path, sizeof *panel);
-    rig_frame *f = shared(argv[2], sizeof *f + W * H * 4);
-    uint32_t *px = (uint32_t *)(f + 1);
-    f->w = W, f->h = H, f->stride = W * 4, f->magic = RIG_FRAME_MAGIC;
+    rig_frame *f = frame_file(argv[2]), *right = NULL;
     video *v = NULL;
     if (argc > 3) {
         const int fd = open(argv[3], O_RDWR | O_CLOEXEC);
@@ -295,34 +339,24 @@ int main(int argc, char **argv) {
     }
     static uint32_t under[W * H];
     for (int i = 0; i < W * H; i++) under[i] = v ? 0xff000000 : 0xff3a3f44;
-    rig_plane had[RIG_PLANES] = { 0 };
-    uint32_t had_picture = 0;
+    rig_plane had[RIG_EYES][RIG_PLANES] = { 0 };
+    uint32_t had_picture = 0, had_timing = 0;
     for (long turn = 0;; turn++, usleep(8000)) {
         if (turn % 60 == 0) sweep(panel);
         if (v && turn % 4 == 0) __atomic_store_n(&v->watched_us, now_us(), __ATOMIC_RELAXED);
-        rig_plane now[RIG_PLANES];
-        int same = turn > 0;
-        for (int i = 0; i < RIG_PLANES; i++) {
-            uint32_t seq;
-            int tries = 0; /* a writer that was killed in between leaves the counter odd */
-            do {
-                seq = __atomic_load_n(&panel->plane[i].seq, __ATOMIC_ACQUIRE);
-                now[i] = panel->plane[i];
-                __atomic_thread_fence(__ATOMIC_ACQUIRE);
-            } while (seq % 2 && ++tries < 40 && !usleep(50));
-            same &= !memcmp(&now[i], &had[i], sizeof now[i]);
+        static rig_plane now[RIG_EYES][RIG_PLANES];
+        const uint32_t timing = panel->timing;
+        const int in_3d = timing == RIG_3D, new_under = behind(under, v, &had_picture) || !turn || timing != had_timing;
+        for (int eye = 0; eye < RIG_EYES; eye++) read_planes(now[eye], panel->plane[eye]);
+        if (new_under || memcmp(now[0], had[0], sizeof now[0])) compose(f, under, now[0], in_3d ? W_3D : W, in_3d ? H_3D : H);
+        if (in_3d && (new_under || memcmp(now[1], had[1], sizeof now[1]))) {
+            if (!right) {
+                snprintf(path, sizeof path, "%s.right", argv[2]);
+                right = frame_file(path);
+            }
+            compose(right, under, now[1], W_3D, H_3D);
         }
-        same &= !behind(under, v, &had_picture);
-        if (same) continue;
-        __atomic_fetch_add(&f->seq, 1, __ATOMIC_ACQ_REL);
-        memcpy(px, under, sizeof under);
-        for (unsigned place = 0; place < 8; place++)
-            for (int i = 0; i < RIG_PLANES; i++)
-                if (now[i].on && now[i].order == place && now[i].buffer[0]) {
-                    lay(px, &now[i]);
-                    break;
-                }
         memcpy(had, now, sizeof had);
-        __atomic_fetch_add(&f->seq, 1, __ATOMIC_ACQ_REL);
+        had_timing = timing;
     }
 }

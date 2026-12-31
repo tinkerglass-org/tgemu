@@ -2,6 +2,7 @@
 """Checks the numbers of the Wi-Fi model in chain/wires.py, and its use in a run."""
 
 import asyncio
+import itertools
 import json
 import random
 import shutil
@@ -11,6 +12,7 @@ import time
 
 from chain import run, trace
 from chain.alone import isolate
+from chain.stalls import Stalls
 
 
 class Sink:
@@ -148,13 +150,25 @@ def pure():
         busy = (w.air_free - start) / 40
         check("busy channel makes a frame take longer", busy > 1.7 * free, f"free {free * 1000:.3f} ms, busy 50 % {busy * 1000:.3f} ms")
         w.busy = 0
+        w.air_free, start = 0, loop.time()
+        w.stalls = Stalls(None, start=start, once=[(start, 300)])
+        fates = [w.reserve(100, "udp") for _ in range(30)]
+        at = [deliver for deliver, _, drop in fates if not drop]
+        check(
+            "a stall of 300 ms delays UDP and loses none of it",
+            len(at) == 30 and at == sorted(at) and at[0] - start >= 0.3 and at[-1] - start < 0.35,
+            f"{len(at)} of 30, {(at[0] - start) * 1000:.0f} to {(at[-1] - start) * 1000:.0f} ms" if at else "none",
+        )
+        w.stalls = Stalls(None)
+        check("what waits one way leaves the air to the other", w.reserve(100, "tcp", way="back")[0] - start < 0.1)
+        w.held = dict.fromkeys(w.held, 0.0)
         taken, due = await sent(w, late=0.004)
         check(
             "a computer that is 4 ms late does not make the channel slower",
             0.9 * due < taken < 1.2 * due,
             f"300 packets in {taken:.3f} s, their airtime is {due:.3f} s",
         )
-        real, w.reserve = w.reserve, lambda size, kind, broadcast=False, since=None: Wifi.reserve(w, size, kind)
+        real, w.reserve = w.reserve, lambda size, kind, broadcast=False, since=None, way="there": Wifi.reserve(w, size, kind)
         taken, due = await sent(w, late=0.004)
         w.reserve = real
         check("and one counted from the wake-up is caught", taken > 1.5 * due, f"{taken:.3f} s for {due:.3f} s")
@@ -174,7 +188,16 @@ async def live():
     lost = sum(e["drop"] == "loss" for e in frames)
     good = 0 < lost < len(frames) / 2
     print(f"{'ok  ' if good else 'FAIL'} a run at -84 dBm, 30 % busy, 5 bursts of 50 ms a second: {lost} of {len(frames)} frames lost")
-    return [] if good else ["live"]
+    wrong = [] if good else ["live"]
+    async with run.running("standins", {"wifi_stall_at": [6, 800]}, alone=True) as going:
+        await asyncio.sleep(9)
+        folder = going.folder
+    frames = [e for e in trace.read(folder / "log.jsonl") if e.get("hop") == "wifi" and e.get("type") in trace.DRONE]
+    times = [e["t"] for e in frames]
+    gap, at = max((b - a, a) for a, b in itertools.pairwise(times))
+    good = 0.7 < gap < 0.95 and 5.8 < at < 6.1 and not any(e["drop"] for e in frames)
+    print(f"{'ok  ' if good else 'FAIL'} a stall of 800 ms after 6 s of a run: nothing for {gap * 1000:.0f} ms at {at:.1f} s, none lost")
+    return wrong if good else [*wrong, "stall"]
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ from typing import Any
 
 from chain import crsf
 from chain.part import HOST, Part, dial, udp
+from chain.stalls import Stalls
 
 part = Part()
 start = part.set["start"]
@@ -231,6 +232,7 @@ BUSY_FRAME_S = 1e-3  # typical other-BSS burst to wait behind (guess)
 TCP_RTO = 1.0
 CATCH_UP_S = 0.5  # a send this far behind the clock still counts from when it was due
 LEN_LOSS_LENGTHS = (32, 200, 600, 1400)  # bytes
+WIFI_SETTINGS = ("wifi_signal", "wifi_busy", "wifi_bursts", "wifi_len_loss", "wifi_stalls", "wifi_stall_at", "wifi_seed")
 
 
 def phy_for(signal):
@@ -258,7 +260,9 @@ class Wifi(Hop):
     """Telemetry (UDP) and a viewer of Screen Cast (TCP) over one modelled 2.4 GHz channel. Without a wifi_* setting it is a perfect wire.
 
     Settings: wifi_signal (dBm),
-    wifi_busy (percent of airtime another BSS takes) and wifi_bursts ([per second, ms]).
+    wifi_busy (percent of airtime another BSS takes), wifi_bursts ([per second, ms]: what is sent meanwhile is destroyed),
+    wifi_stalls ("calm", "bad" or [per minute, median ms, spread]: what is sent meanwhile waits; chain/stalls.py),
+    wifi_stall_at ([seconds since the start, ms]: one more) and wifi_seed (another one, other stalls).
     """
 
     def __init__(self):
@@ -268,14 +272,15 @@ class Wifi(Hop):
         self.signal, self.busy, self.burst_rate, self.burst_ms = -50.0, 0.0, 0.0, 0.0
         self.len_loss = (0.0, 0.0, 0.0, 0.0)
         self.air_free = 0.0
+        self.stalls = Stalls(None)
+        self.held = {"there": 0.0, "back": 0.0}  # until when a stall keeps each way; the other can use the air
         self.bursts = collections.deque()
         self.next_burst = None
         self.cast_segments, self.cast_retries, self.cast_bytes = 0, 0, 0
         self.configure()
 
     def configure(self):
-        keys = ("wifi_signal", "wifi_busy", "wifi_bursts", "wifi_len_loss")
-        self.model_on = any(part.set.get(key) is not None for key in keys)
+        self.model_on = any(part.set.get(key) is not None for key in WIFI_SETTINGS if key != "wifi_seed")
         signal = part.set.get("wifi_signal")
         busy = part.set.get("wifi_busy")
         bursts = part.set.get("wifi_bursts")
@@ -302,10 +307,18 @@ class Wifi(Hop):
             self.next_burst = None
         if not self.model_on:
             self.bursts.clear()
+        self.configure_stalls()
+
+    def configure_stalls(self):
+        once = part.set.get("wifi_stall_at")
+        if isinstance(once, str):
+            once = [float(one) for one in once.replace("/", ",").split(",")]
+        at = [(start + once[0], once[1])] if once else []
+        self.stalls = Stalls(part.set.get("wifi_stalls"), part.set.get("wifi_seed", 1), start, at)
 
     def set(self, new):
         super().set(new)
-        if any(key in new for key in ("wifi_signal", "wifi_busy", "wifi_bursts", "wifi_len_loss")):
+        if any(key in new for key in WIFI_SETTINGS):
             self.configure()
 
     def rate(self):
@@ -363,38 +376,38 @@ class Wifi(Hop):
         self._bursts(end)
         return any(start < be and end > bs for bs, be in self.bursts)
 
-    def reserve(self, size, kind, broadcast=False, since=None):
+    def reserve(self, size, kind, broadcast=False, since=None, way="there"):
         """Plays the attempts for one frame; returns (delivered_at or None, finished_at, dropped).
 
         `since`: when a sender that was waiting for the air had it ready. This process wakes up milliseconds late, more on a
         busy computer, and a frame takes less than one: counted from now, that would be the channel's rate.
         """
         now = asyncio.get_running_loop().time()
-        start = max(now if since is None else min(now, max(since, now - CATCH_UP_S)), self.air_free)
+        ready = max(now if since is None else min(now, max(since, now - CATCH_UP_S)), self.air_free)
+        start = self.stalls.end(way, max(ready, self.held[way]))
+        stalled = start > ready
         share = self.busy / 100.0
         if share and random.random() < share:
             start += random.uniform(0, BUSY_FRAME_S)
         threshold, _rate, _ndbps, mode, _label = self.rate()
         loss = 0.0 if broadcast else self.per(threshold, mode, size)
         attempts = 1 if broadcast else RETRY_LIMIT
-        cw = CW_MIN
-        t = start
-        for attempt in range(attempts):
+        cw, t, failed = CW_MIN, start, True
+        for _ in range(attempts):
             air = self.airtime(size, kind, broadcast, cw)
             if share:
                 air /= 1.0 - share
             end = t + air
             failed = random.random() < loss or self._in_burst(t, end)
-            if not failed:
-                self.air_free = end
-                return end, end, False
             t = end
+            if not failed:
+                break
             cw = min(CW_MAX, cw * 2 + 1)
-            if attempt == attempts - 1:
-                self.air_free = end
-                return None, end, True
-        self.air_free = t
-        return None, t, True
+        if stalled:
+            self.held[way] = t
+        else:
+            self.air_free = t
+        return None if failed else t, t, failed
 
     def log_frame(self, kind, frame, data, drop="", extra=None):
         fields = dict(extra or {})
@@ -438,7 +451,7 @@ class Wifi(Hop):
         else:
             loop.call_later(max(0.0, deliver_at - now), self.deliver_udp, kind, data, None)
 
-    async def cast_send(self, data, writer, since):
+    async def cast_send(self, data, writer, since, way="back"):
         """TCP bytes of a Screen Cast viewer over the same channel, split at 1460 bytes like TCP segments.
 
         They were there at `since`; returns when the air was free again, None when it is over."""
@@ -452,7 +465,7 @@ class Wifi(Hop):
                     deliver = end = loop.time()
                     dropped = False
                 else:
-                    deliver, end, dropped = self.reserve(len(segment), "tcp", since=since)
+                    deliver, end, dropped = self.reserve(len(segment), "tcp", since=since, way=way)
                 if not dropped:
                     self.cast_segments += 1
                     self.cast_bytes += len(segment)
@@ -487,12 +500,12 @@ class Wifi(Hop):
             writer.close()
             return
 
-        async def side(src, dst):
+        async def side(src, dst, way):
             since = 0.0
             try:
                 while True:
                     data, since = await read_since(src, 4096, since)
-                    if not data or (since := await self.cast_send(data, dst, since)) is None:
+                    if not data or (since := await self.cast_send(data, dst, since, way)) is None:
                         break
             except (ConnectionError, OSError):
                 pass
@@ -500,7 +513,7 @@ class Wifi(Hop):
                 with contextlib.suppress(Exception):
                     dst.close()
 
-        both = [asyncio.create_task(side(reader, up_writer)), asyncio.create_task(side(up_reader, writer))]
+        both = [asyncio.create_task(side(reader, up_writer, "there")), asyncio.create_task(side(up_reader, writer, "back"))]
         _, pending = await asyncio.wait(both, return_when=asyncio.FIRST_COMPLETED)
         for task in pending:
             task.cancel()

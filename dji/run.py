@@ -79,7 +79,7 @@ class Console:
 
 
 def check(machine):
-    """DJI's menu, More, tinkerglass, its Mods, one mod's page; then whether every module is there."""
+    """DJI's menu, More, tinkerglass, its Mods, one mod's page; whether every module is there; an aircraft that comes and goes."""
     console = Console(machine)
     machine.until(
         lambda: "created new UAV for" in (machine.folder / "dji.log").read_text(errors="replace"), 20, "DJI's UI to know the aircraft"
@@ -106,4 +106,21 @@ def check(machine):
     print(f"ok   the page of {page} opens")
     machine.until(machine.running, 45, "every module to start")
     print(f"ok   {machine.read(f'{DATA}/run/health').strip()}")
+    aircraft(machine)
     return 0
+
+
+def aircraft(machine):
+    """One that connects, is armed, disarmed and gone while the UI runs. DJI's UI has to notice, and tell the Analog mod."""
+    ui = machine.folder / "dji.log"
+    steps = (
+        ("10", "connected", lambda: ui.read_text(errors="replace"), "sdr becomes connected"),
+        ("11", "armed", machine.log, "the O4 aircraft is armed"),
+        ("10", "disarmed", machine.log, "the O4 aircraft is disarmed"),
+        ("00", "gone", lambda: ui.read_text(errors="replace"), "modem link disconnected"),
+    )
+    for flight, name, log, words in steps:
+        had = log().count(words)
+        machine.ask(flight=flight)
+        machine.until(lambda log=log, words=words, had=had: log().count(words) > had, 15, f"the aircraft to be {name}")
+    print("ok   an aircraft connects, is armed, disarmed and gone, live")

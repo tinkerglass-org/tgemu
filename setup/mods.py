@@ -5,6 +5,7 @@ Display in its own mods/; and one with Network in its core (device/core/network)
 
 import json
 
+from chain.paths import local
 from setup import fetch
 from setup.manifest import pinned, source
 
@@ -24,11 +25,11 @@ RELEASED = (
 
 
 def released(name):
-    """Analog has two sources: that of the pinned platform, and a release. A checkout in local.toml takes the place of both."""
+    """Analog has two sources: that of the pinned platform, and a release. A [source.analog] in local.toml takes the place of both."""
     if name != "analog":
         return source(name)
     one = source("analog_released")
-    return pinned("analog", one.url, one.commit)
+    return pinned("analog", one.url, one.commit) if "analog" in local().get("source", {}) else one
 
 
 def network_in_core(tree):

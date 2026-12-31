@@ -257,9 +257,10 @@ PARTS = {
     "goggles": Part(
         goggles,
         "the goggles' mod platform with its mods, and what stands in for DJI's side",
-        ("platform", "analog_released", *mods.RELEASED),  # local.toml can put another Analog mod in place of the platform's
+        ("platform", "platform_before", "analog_released", *mods.RELEASED),  # local.toml can put another Analog in place of the platform's
         (
             *C,
+            "setup/mods.py",
             "goggles/CMakeLists.txt",
             "goggles/build.py",
             "goggles/ndk/**/*",
@@ -278,14 +279,14 @@ PARTS = {
         apps,
         "Screen Cast, Network and PC Display as plain programs",
         ("platform", "pcdisplay"),
-        (*C, "apps/*.c", "apps/CMakeLists.txt", "goggles/CMakeLists.txt", "goggles/ui/*", "camera/*"),
+        (*C, "setup/mods.py", "apps/*.c", "apps/CMakeLists.txt", "goggles/CMakeLists.txt", "goggles/ui/*", "camera/*"),
         "native/bin/apps/pcdisplay/pcdisplay_bridge_host",
     ),
     "analog": Part(
         analog,
         "the Analog mod's decoder",
         ("platform", "analog", "pcdisplay"),
-        (*C, "analog/CMakeLists.txt", "analog/native/*", "camera/*"),
+        (*C, "setup/mods.py", "analog/CMakeLists.txt", "analog/native/*", "camera/*"),
         "native/bin/analog/analog_live",
     ),
     "replay": Part(replay, "the reader of blackbox logs", ("blackbox",), makes="blackbox-tools/obj/blackbox_decode"),
@@ -304,7 +305,7 @@ OPTIONAL = {
         dji,
         "what goes around DJI's own UI, for the firmware of your goggles (docs/dji.md); fetches Android's compiler, 0.7 GB",
         ("platform", "analog_released", *mods.RELEASED),
-        ("dji/build.py", "goggles/build.py", "dji/stage.mts", "dji/*.c", "dji/shim/*", "goggles/ui/*.h"),
+        ("dji/build.py", "goggles/build.py", "setup/mods.py", "dji/stage.mts", "dji/*.c", "dji/shim/*", "goggles/ui/*.h"),
         "dji/stage/index",
         ("camera",),
         asked=True,

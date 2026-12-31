@@ -39,6 +39,9 @@ def checkout(source):
 
 def state(source):
     """What tells one state of a source from another: its commit, or the files of a checkout that is taken as it lies there."""
+    if source.commit and source.path:  # it can be a branch of the user's, which moves
+        ask = ["git", "-C", source.path, "rev-parse", "-q", "--verify", f"{source.commit}^{{commit}}"]
+        return subprocess.run(ask, capture_output=True, text=True, check=False).stdout.strip() or source.commit
     if source.commit or not source.path:
         return source.commit
     seen = hashlib.sha256()

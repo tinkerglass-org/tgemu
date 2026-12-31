@@ -13,6 +13,8 @@ import time
 
 from analog import iq, still
 from chain.paths import BIN, BUILD, ROOT
+from goggles.build import PLATFORM
+from setup import mods
 
 STEADY = "ground=0 scatter=90 power_mw=25 seed=3"
 
@@ -48,7 +50,7 @@ def main():
         made.mkdir()
         capture = made / "made.iqp"
         # upstream's viewer replays one-byte phase frames only, one antenna's, and it has no Audience; the fork's takes all four
-        fork = (BUILD / "sources/analog/view/audience.c").exists()
+        fork = (mods.folder(PLATFORM, "analog") / "view/audience.c").exists()
         (folder / "conf").write_text("" if fork else "antennas=Best one\n")
         argv = [
             str(BIN / "analog/analog_bench"),

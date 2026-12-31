@@ -67,6 +67,79 @@ version = "0.9.0"
 licence = "AGPL-3.0"
 why = "a newer PC Display than the platform's, for the tests of a PC's picture (docs/display.md)"
 
+# The mods of a platform that has Network in its core and no mods in its tree: PC Display above, and these. The platform pinned above has
+# them in its own tree or stack.json, and uses none of these.
+
+[source.analog_released]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-analog"
+commit = "aa861f961c38309f946aae69f21e63e66662eec0"
+version = "0.11.0"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods: the manifest of the Analog above is longer than upstream's TinkerGlass takes"
+
+[source.aircraft_list]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-aircraft-list"
+commit = "e9d8c15064fcd85c1ad9d4f0f023e20d4d229f5d"
+version = "1.3.0"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
+[source.background]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-background"
+commit = "7b6a8c8685c4d5c7280d329ddf20be322e43f4f0"
+version = "4.8.0"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
+[source.crashtest]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-crashtest"
+commit = "f2e70ef5b811b875b1f3b6f1c0aaa7329e3dade0"
+version = "1.0.2"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
+[source.osd_fonts]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-osd-fonts"
+commit = "53f95a4ed865730c4f79a9fa3abf1706f0e0ded5"
+version = "0.4.1"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
+[source.qol]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-qol"
+commit = "96ca449b5bdeb38523e4067218b77f859f93116e"
+version = "0.3.0"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
+[source.screencast]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-screencast"
+commit = "ed039cd7651ffd40368813484f40c783c997e647"
+version = "0.8.0"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
+[source.sounds]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-sounds"
+commit = "7763cc82fa8933df03bbaebe04cb3a4de3b63eb1"
+version = "1.3.1"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
+[source.template]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-template"
+commit = "30313880b1ba95d8bd7e925b6d360ca1583fc787"
+version = "1.0.2"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
+[source.themes]
+url = "https://github.com/tinkerglass-org/tinkerglass-mod-themes"
+commit = "baad5d68e53c01e5b73d64f69915ede92fb6a55e"
+version = "0.4.0"
+licence = "AGPL-3.0"
+why = "a mod, for a platform without mods"
+
 # Home HUD is a local mod: local.toml names its checkout, and DJI's emulator installs it when present.
 [source.homehud]
 url = ""

@@ -15,7 +15,11 @@ from chain import child
 from chain.alone import isolate
 from chain.browser import Browser
 from chain.paths import ROOT
+from goggles.build import PLATFORM
 from goggles.seen import DATA, VENDOR, last
+from setup.mods import network_in_core
+
+SKIPPED = 77  # tests/all.py
 
 BUTTON = """(() => { const e = [...document.querySelectorAll('main button, dialog button')].find((e) => e.offsetParent && !e.disabled &&
  new RegExp(%s, 'i').test((e.getAttribute('aria-label') || '') + '|' + e.textContent.trim())); e?.click(); return !!e })()"""
@@ -66,6 +70,9 @@ class App:
 
 
 def main():
+    if network_in_core(PLATFORM):
+        print("not for this platform's web app: it has other words and pages than the pinned one's")
+        return SKIPPED
     pictures = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
     run = child.start([sys.executable, ROOT / "tgemu", "goggles", "8390"], stdout=subprocess.PIPE, text=True)
     url = next(line.strip() for line in run.stdout if line.startswith("http"))

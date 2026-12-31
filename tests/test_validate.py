@@ -11,10 +11,11 @@ import tempfile
 
 from chain.paths import ROOT
 from goggles.build import PLATFORM
+from setup import mods
 
 
 def main():
-    source = PLATFORM / "mods-external/themes"
+    source = mods.folder(PLATFORM, "themes")
     with tempfile.TemporaryDirectory(prefix="tgemu-validate-") as name:
         folder = pathlib.Path(name) / "mod"
         shutil.copytree(source, folder)

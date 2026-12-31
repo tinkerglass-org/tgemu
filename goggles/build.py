@@ -13,8 +13,8 @@ import shutil
 import subprocess
 
 from chain.paths import BIN, BUILD, ROOT
-from setup import fetch, recipes, system
-from setup.manifest import Source, pinned, source
+from setup import fetch, mods, recipes, system
+from setup.manifest import Source, source
 
 NAME = os.environ.get("TGEMU_RIG", "")  # --rig NAME: another platform tree, built beside the default one
 RIG = BUILD / (f"rig-{NAME}" if NAME else "rig")
@@ -27,22 +27,22 @@ CHECKED = ("a", "b", "c")  # three that follow each other, for goggles/checks.py
 
 
 def tree(platform, to=PLATFORM, for_goggles=False):
-    """The platform's tree to build in, with each mod at the commit that its stack.json names.
+    """The platform's tree to build in, with its mods (setup/mods.py).
     for_goggles: as it is, for ARM."""
     fetch.copy(platform, to)
     manager = json.loads((to / "package.json").read_text())["packageManager"].partition("+")[0]
-    stack = to / "stack.json"
-    for name, mod in json.loads(stack.read_text())["mods"].items():
-        there = fetch.copy(pinned(name, mod["url"], mod["rev"]), to / "mods-external" / name)
+    brought = mods.bring(to)
+    for there, make in brought.values():
         if (there / "pnpm-lock.yaml").exists():
             recipes.run("npx", "-y", manager, "install", "--frozen-lockfile", "--ignore-scripts", "--ignore-workspace", cwd=there)
-        if mod.get("make"):  # what the mod has no copy of in git
-            recipes.run("node", mod["make"], cwd=there)
-    stack.unlink()  # else the build fetches the mods by itself
+        if make:
+            recipes.run("node", make, cwd=there)
     if not for_goggles:
-        shutil.rmtree(to / "mods/analog", ignore_errors=True)
         fetch.patch(to, ROOT / "patches/goggles-x86.patch")
-        analog = to / "mods-external/analog"
+        if "analog" not in brought or brought["analog"][0].parent.name == "mods-external":
+            shutil.rmtree(to / "mods/analog", ignore_errors=True)
+    if not for_goggles and "analog" in brought:
+        analog = brought["analog"][0]
         # upstream's tree has no iqcap; its service is another one than the fork's
         which = "analog" if (analog / "view/iqcap.c").exists() else "analog-upstream"
         fetch.patch(analog, ROOT / f"patches/{which}-x86.patch")
@@ -112,11 +112,10 @@ def releases():
     for version in ("a", "b"):
         tg("build", "--core-only", "--out", work / version, TG_VERSION_SUFFIX=version)
         shutil.move(next((work / version).glob("*.zip")), out / f"platform-{version}.zip")
-    mods = PLATFORM / "mods-external"
     for name, mod, version in (
-        ("sounds-old", mods / "sounds", None),
-        ("sounds-new", mods / "sounds", "9.0.0"),
-        ("qol", mods / "qol", None),
+        ("sounds-old", mods.folder(PLATFORM, "sounds"), None),
+        ("sounds-new", mods.folder(PLATFORM, "sounds"), "9.0.0"),
+        ("qol", mods.folder(PLATFORM, "qol"), None),
         ("rigtest", ROOT / "goggles/mods/rigtest", None),
         ("rigtest-bad", ROOT / "goggles/mods/rigtest", "9.0.0"),
     ):
@@ -136,7 +135,10 @@ def releases():
 def site():
     """The platform's web app as it is published, with the bundle of this build: into build/rig/site, for the page of `./tgemu goggles`."""
     env = {**os.environ, "ANDROID_NDK_HOME": str(RIG / "ndk"), "NODE_COMPILE_CACHE": str(RIG / "node-cache")}
-    recipes.run("node", "bin/tg.js", "web", "--build", "--full-bundle", f"--bundle={RIG}/bundle-{VERSION}.zip", cwd=PLATFORM, env=env)
+    # without mods in its tree the platform's app takes a bundle without mods only
+    what = [f"--bundle={RIG}/release/platform-a.zip"] if mods.network_in_core(PLATFORM) else []
+    what = what or ["--full-bundle", f"--bundle={RIG}/bundle-{VERSION}.zip"]
+    recipes.run("node", "bin/tg.js", "web", "--build", *what, cwd=PLATFORM, env=env)
     shutil.rmtree(RIG / "site", ignore_errors=True)
     shutil.copytree(PLATFORM / "host/web/build", RIG / "site")
 
@@ -188,6 +190,10 @@ def stand_ins():
     (SYSTEM / "etc/extern_bitmap").mkdir(parents=True)
     recipes.run(BIN / "panel", "--home", SYSTEM / "etc/extern_bitmap/background_disconnect.jpg")
     shutil.copytree(PLATFORM / "device/lib/ui/font", SYSTEM / "fonts/standin")
+    for size in ("small", "body"):  # the pinned platform's own; upstream has one family only
+        other = SYSTEM / f"fonts/standin/humanist-{size}.tgf"
+        if not other.exists():
+            shutil.copy(SYSTEM / f"fonts/standin/{size}.tgf", other)
 
 
 def of(words):

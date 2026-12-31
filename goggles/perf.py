@@ -100,6 +100,8 @@ def part_of(cmd):
     """Which mod or platform part a command line is, for the summary."""
     if match := re.search(r"/(?:mods|mods-external)/([^/]+)/", cmd):
         return match.group(1)
+    if "/core/bin/network" in cmd:  # a mod by that name before it came into the core
+        return "network"
     name = os.path.basename(cmd.split()[0]) if cmd else ""
     core = {
         "tgd": "core.tgd",

@@ -12,7 +12,7 @@ import sysconfig
 from collections.abc import Callable
 
 from chain.paths import BIN, BUILD, ROOT
-from setup import fetch, system
+from setup import fetch, mods, system
 from setup.manifest import Missing, source
 
 making = []  # the part that is being built
@@ -79,7 +79,9 @@ def native(*targets):
 def copied(*names):
     """The sources that our C is built with, side by side in build/sources."""
     for name in names:
-        fetch.copy(source(name), BUILD / "sources" / name)
+        tree = fetch.copy(source(name), BUILD / "sources" / name)
+        if name == "platform" and mods.network_in_core(tree):
+            mods.bring(tree, ("pcdisplay",))
 
 
 def camera():
@@ -88,8 +90,8 @@ def camera():
 
 def apps():
     copied("platform")
-    names = "screencast_bridge network network_portal tinkerglass_hub hub_clock dnsmasq_wrap wifi_card nochown duml_hal duml_vcodec panel"
-    native(*names.split())
+    names = "network tinkerglass_hub hub_clock dnsmasq_wrap wifi_card nochown duml_hal duml_vcodec panel"
+    native(*names.split(), *([] if mods.network_in_core(BUILD / "sources/platform") else ["network_portal", "screencast_bridge"]))
     run("bash", BUILD / "sources/platform/mods/pcdisplay/bridge/build.sh", BIN / "apps")
     # its build looks for the platform three folders up
     tree = BUILD / "sources/pcdisplay"
@@ -255,7 +257,7 @@ PARTS = {
     "goggles": Part(
         goggles,
         "the goggles' mod platform with its mods, and what stands in for DJI's side",
-        ("platform", "analog"),  # local.toml can put another Analog mod in place of the platform's
+        ("platform", "analog_released", *mods.RELEASED),  # local.toml can put another Analog mod in place of the platform's
         (
             *C,
             "goggles/CMakeLists.txt",
@@ -282,7 +284,7 @@ PARTS = {
     "analog": Part(
         analog,
         "the Analog mod's decoder",
-        ("platform", "analog"),
+        ("platform", "analog", "pcdisplay"),
         (*C, "analog/CMakeLists.txt", "analog/native/*", "camera/*"),
         "native/bin/analog/analog_live",
     ),
@@ -301,7 +303,7 @@ OPTIONAL = {
     "dji": Part(
         dji,
         "what goes around DJI's own UI, for the firmware of your goggles (docs/dji.md); fetches Android's compiler, 0.7 GB",
-        ("platform", "analog"),
+        ("platform", "analog_released", *mods.RELEASED),
         ("dji/build.py", "goggles/build.py", "dji/stage.mts", "dji/*.c", "dji/shim/*", "goggles/ui/*.h"),
         "dji/stage/index",
         ("camera",),

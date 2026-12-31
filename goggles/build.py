@@ -124,8 +124,8 @@ def releases():
             manifest["build"]["preload"]["cflags"] = ["-DBAD"]
         (folder / "mod.json").write_text(json.dumps(manifest))
         tg("pack", "--dir", folder)
-        made = max([*folder.rglob("*.zip"), *(PLATFORM / "out").rglob("*.zip")], key=lambda p: p.stat().st_mtime)
-        shutil.copy(made, out / f"{name}.zip")
+        # by its name: for a mod of two of DJI's goggles there is one for each, written at the same time
+        shutil.copy(PLATFORM / "out/tinkerglass-mod.zip", out / f"{name}.zip")
     shutil.rmtree(work)
 
 

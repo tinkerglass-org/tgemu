@@ -99,8 +99,7 @@ def fx_qol(t):
 
 def fx_aircraft_list(t):
     ready(t)
-    look = in_menu("OK", "DOWN", "OK")
-    shows(t, "aircraft_list", "show_152", "off", "on", look)
+    shows(t, "aircraft_list", "show_159", "off", "on", in_menu("OK", "OK"))  # not 152: the one in use stays in the list
 
 
 def fx_sounds(t):

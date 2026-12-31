@@ -5,7 +5,9 @@ A setting has to change what is seen, and its old value has to bring the old pic
 """
 
 import struct
+import subprocess
 import time
+from typing import Any
 
 from goggles.seen import DATA
 
@@ -145,6 +147,44 @@ def fx_pcdisplay(t):
     t.m.press("BACK")
     t.expect(t.wait(lambda: screen(t) == before, 8), f"BACK does not end PC Display: {t.m.read(f'{DATA}/run/pcdisplay/status')}")
     t.ui_comes(when="after PC Display")
+
+
+TAKE = """
+import fcntl, os, struct, sys, time
+event = struct.Struct("<qqHHi")
+ok = os.open("/dev/input/event0", os.O_RDWR)
+print("ready", flush=True)
+while event.unpack(os.read(ok, event.size))[2:] != (1, 28, 1):
+    pass
+if "let-go" in sys.argv:
+    os.write(ok, event.pack(0, 0, 1, 28, 0))
+fcntl.ioctl(ok, 0x40044590, 1)  # EVIOCGRAB
+time.sleep(0.8)
+"""
+
+
+def fx_push(t):
+    """A program that takes the buttons between a press and its release leaves the key down for the UI, which then loses the next
+    press; one that writes the release first does not (seen on the goggles: a mod's panel)."""
+    t.m.boot()
+    t.ui_comes(when="at power-on")
+
+    def opens():
+        had = t.pictures()
+        t.m.press("OK")
+        return t.wait(lambda: t.pictures() != had, 1)
+
+    for how, next_push in (("", False), ("let-go", True)):
+        taking: Any = subprocess.Popen(t.m.enter("/usr/bin/python3", "-c", TAKE, how), stdout=subprocess.PIPE, text=True)
+        taking.stdout.readline()
+        t.expect(opens(), "OK opens no menu")
+        taking.wait(10)
+        t.m.press("BACK")
+        time.sleep(0.3)
+        t.expect(opens() == next_push, f"the push after a taken one {'is lost' if next_push else 'is not lost'} {how}")
+        t.m.press("BACK")
+        t.expect(opens(), f"the second push after a taken one is lost {how}")
+        t.m.press("BACK")
 
 
 ALL = {name: case for name, case in list(globals().items()) if name.startswith("fx_")}

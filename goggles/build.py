@@ -168,7 +168,6 @@ def stand_ins():
     (binary / "dnsmasq").symlink_to("/usr/sbin/dnsmasq")
     for tool in (ROOT / "goggles/system").iterdir():
         shutil.copy(tool, binary / tool.name)
-    shutil.copy(ROOT / "goggles/ui/rig.h", SYSTEM / "rig.h")
     (SYSTEM / "build.prop").write_text(
         "ro.build.id=PD1A.180720.031\n"
         "ro.build.display.id=e3t_zv902-userdebug 9 PD1A.180720.031 38460 test-keys\n"

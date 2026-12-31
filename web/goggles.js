@@ -31,7 +31,7 @@ for (const b of document.querySelectorAll("[data-key]")) {
   b.addEventListener("click", (e) => {
     if (!e.detail) {
       key(b.dataset.key, true);
-      setTimeout(() => key(b.dataset.key, false), 80);
+      setTimeout(() => key(b.dataset.key, false), 150);
     }
   });
   for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(end, () => key(b.dataset.key, false));

@@ -76,14 +76,14 @@ static int tg_process(void) {
 
 /* tgd clears LD_PRELOAD before starting the hub and link (tgd/cores.c spawn).
  * Keep our MCU shim in the hub (and its --imu-helper child) so its dlopen of
- * libduml_frwk.so below sees the sandbox implementation. */
+ * libduml_frwk.so below sees the sandbox implementation, and the input devices (input.c) in the link, for `tg dev key`. */
 EXPORT int unsetenv(const char *name) {
     static int (*real)(const char *);
     if (!real) real = (int (*)(const char *))dlsym(RTLD_NEXT, "unsetenv");
     if (name && !strcmp(name, "LD_PRELOAD") && is_prog("tgd")) {
         static int (*real_set)(const char *, const char *, int);
         if (!real_set) real_set = dlsym(RTLD_NEXT, "setenv");
-        if (real_set) real_set("LD_PRELOAD", "/shims/lib/loader.so/mcu.so", 1);
+        if (real_set) real_set("LD_PRELOAD", "/shims/lib/loader.so/mcu.so:/shims/lib/loader.so/input.so", 1);
         return 0;
     }
     return real ? real(name) : 0;

@@ -9,7 +9,8 @@ In a second terminal, for the goggles that run:
 
 ```sh
 ./tgemu goggles tg status             # TinkerGlass's own `tg`
-./tgemu goggles key OK DOWN           # buttons
+./tgemu goggles key OK DOWN           # buttons, each down for 0.15 s
+./tgemu goggles key --hold 1.2 UP
 ./tgemu goggles snap screen.jpg
 ./tgemu goggles sound buzzer.wav
 ```
@@ -22,6 +23,11 @@ On the page: arrows, Enter (OK) and Escape (Back). "Web app" opens TinkerGlass's
 | Imitated | DJI's UI, start-up, screen, buttons, head sensor, flash |
 | Changed | the few lines in `patches/goggles-x86.patch` and `patches/analog-x86.patch` |
 | Not there | DJI's video link; the Analog mod's radio is a recording or the made-up 5.8 GHz air (`./tgemu goggles analog FILE.iqp`, `--air`) |
+
+The buttons act as Linux's input devices do, here and with [DJI's own UI](dji.md): a program that takes them with `EVIOCGRAB` is the only one that
+hears them, a release included, and what a program writes into a device reaches its readers. A UI that saw a press and not its release
+takes the key for down and loses the next press of it. `./tgemu goggles check fx_push` shows both. How long a finger stays on a button is
+not measured: 0.15 s is made up, and longer than a mod's popup takes to open.
 
 ## Performance
 

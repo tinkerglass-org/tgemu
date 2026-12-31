@@ -3,7 +3,7 @@
 #ifndef TGEMU_RIG_H
 #define TGEMU_RIG_H
 
-#define RIG_INPUT_SOCKET "/dev/socket/input"
+#define RIG_INPUT_SOCKET "/dev/input/.socket"
 #define RIG_INPUT_STATE  "/dev/input/.state"
 #define RIG_CLOCK        "/dev/clock_shift"
 #define RIG_NAME         64

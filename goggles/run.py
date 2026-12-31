@@ -21,7 +21,7 @@ from chain.run import answers
 from goggles import tg
 from goggles.build import RIG, VERSION
 from goggles.machine import Machine, new_folder
-from goggles.seen import Failed, Seen, last
+from goggles.seen import HOLD, Failed, Seen, last
 
 WHAT = f"{RIG}/bundle-{VERSION}.zip"
 
@@ -179,7 +179,12 @@ def command(words):
         machine.blink()
         return 0
     if verb == "key":
-        last().press(*rest)
+        options = argparse.ArgumentParser(prog="tgemu goggles key")
+        options.add_argument("keys", nargs="+", metavar="KEY", help="UP, DOWN, LEFT, RIGHT, OK, BACK; TAP; SWIPE with DJI's own UI")
+        options.add_argument("--hold", type=float, default=HOLD, metavar="S", help=f"seconds that each stays down (default {HOLD})")
+        options.add_argument("--gap", type=float, default=0.15, metavar="S", help="seconds between them (default 0.15)")
+        chosen = options.parse_args(rest)
+        last().press(*(key.upper() for key in chosen.keys), hold=chosen.hold, gap=chosen.gap)
         return 0
     if verb == "perf":
         from goggles import perf
@@ -194,7 +199,7 @@ def command(words):
 
         return analog.command(rest)
     sys.exit(
-        f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key ..., snap FILE, sound [FILE], "
+        f"goggles: {verb}? [PORT] [--ui UI] [--empty], build, mod FOLDER, tg ..., key [--hold S] KEY..., snap FILE, sound [FILE], "
         "check [NAME], perf, validate FOLDER, analog FILE.iqp"
     )
 

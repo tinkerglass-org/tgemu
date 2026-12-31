@@ -19,6 +19,7 @@ from chain import child
 from chain.paths import BIN, ROOT, RUNS
 
 DATA, VENDOR = "/data/tinkerglass", "/vendor/tinkerglass"
+HOLD = 0.15  # s that a finger stays on a button; made up, a program that opens on the press is up before it is let go
 SHM = pathlib.Path("/dev/shm")
 HEAD = struct.Struct("<IIIIq")  # goggles/ui/panel.c, struct out
 
@@ -109,7 +110,7 @@ class Seen:
         finally:
             os.close(pipe)
 
-    def press(self, *keys, hold=0.08, gap=0.15):
+    def press(self, *keys, hold=HOLD, gap=0.15):
         for name in keys:
             self.key(name, True)
             time.sleep(hold)

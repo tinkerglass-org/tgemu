@@ -24,7 +24,8 @@ from chain import child
 from chain.paths import WORK
 from dji import firmware
 from dji.build import HERE, SHIMS, STAGE
-from dji.hands import Hands, first_settings
+from dji.hands import EV_KEY, EV_SYN, KEYS, Hands, first_settings
+from goggles.inputs import FIRST, Inputs
 from goggles.seen import memory
 from setup import system
 from setup.manifest import Missing
@@ -65,6 +66,7 @@ AIRCRAFT = {
     "air3": 120,
     "mini4-pro": 126,
 }
+GPIO, TOUCH, OMC = 0, 1, 3  # the input devices (goggles/inputs.py)
 STARTED = re.compile(rb"^pid=(\d+)\nstart=(\d+)\n")
 
 
@@ -162,9 +164,8 @@ class Sandbox(Hands):
                 f.truncate(size)
         self.tmp = self.dev / "tmp"
         self.tmp.mkdir()
-        for name in ("event0", "event3", "tmp/keys.fifo"):
-            os.mkfifo(self.dev / name)
-        self.events = os.open(self.tmp / "keys.fifo", os.O_RDWR)
+        (self.dev / "input").mkdir()
+        self.inputs = Inputs(self.dev / "input")
         with open(self.tmp / "frame", "w+b") as f:
             f.truncate(HEAD + FRAME)
             self.frame = mmap.mmap(f.fileno(), 0)
@@ -224,7 +225,7 @@ class Sandbox(Hands):
             ("--proc", "/proc"),
             *(("--bind", dev / name, f"/dev/{name}") for name in ("binder", "ion", "dji_c2d")),
             ("--bind", dev / "ion", "/dev/ion0"),
-            *(("--bind", dev / name, f"/dev/input/{name}") for name in ("event0", "event3")),
+            ("--bind", dev / "input", "/dev/input"),
             ("--ro-bind", dev / "launcher", "/system/bin/dji_glasses"),
             ("--ro-bind", top / "bin/dji_glasses", "/shims/dji_glasses.real"),
         ]
@@ -282,7 +283,10 @@ class Sandbox(Hands):
         return None
 
     def event(self, kind, code, value):
-        os.write(self.events, struct.pack("<qqHHi", 0, 0, kind, code, value))
+        n = TOUCH if kind != EV_KEY else GPIO if code in (KEYS["BACK"], KEYS["OK"]) else OMC
+        self.inputs.event(FIRST + n, kind, code, value)
+        if kind == EV_KEY:
+            self.inputs.event(FIRST + n, EV_SYN, 0, 0)
 
     def same_starts(self):
         """A program tells in its status file when it started, and others believe it only if /proc says the same. In qemu its own
@@ -326,7 +330,6 @@ class Sandbox(Hands):
             except subprocess.TimeoutExpired:
                 self.ui.kill()
                 self.ui.wait()
-        os.close(self.events)
         self.frame.close()
         shutil.rmtree(self.dev, ignore_errors=True)
         self.lock.close()

@@ -32,10 +32,7 @@ struct binder_version {
 static int (*real_ioctl)(int, int, void *);
 
 /* 1: it was one of ours, with the answer in *out */
-static int answered(int fd, int req, void *arg, int *out) {
-    static int (*evdev_ioctl)(int, int, void *, int *);
-    if (!evdev_ioctl) evdev_ioctl = dlsym(RTLD_DEFAULT, "tgemu_evdev_ioctl");
-    if (evdev_ioctl && evdev_ioctl(fd, req, arg, out)) return 1;
+static int answered(int req, void *arg, int *out) {
     *out = 0;
     if ((uint32_t)req == BINDER_VERSION) {
         if (arg) ((struct binder_version *)arg)->protocol_version = 8;
@@ -59,7 +56,7 @@ EXPORT int ioctl(int fd, int req, ...) {
     void *arg = va_arg(ap, void *);
     va_end(ap);
     int out;
-    if (answered(fd, req, arg, &out)) return out;
+    if (answered(req, arg, &out)) return out;
     if (!real_ioctl) real_ioctl = dlsym(RTLD_NEXT, "ioctl");
     if (!real_ioctl) {
         errno = ENOSYS;
@@ -80,20 +77,9 @@ EXPORT long syscall(long number, ...) {
     long a4 = va_arg(ap, long), a5 = va_arg(ap, long), a6 = va_arg(ap, long);
     va_end(ap);
     if (!g_real_syscall) g_real_syscall = (long (*)(long, long, long, long, long, long, long))dlsym(RTLD_NEXT, "syscall");
-    if (number == SYS_openat) {
-        const char *path = (const char *)a2;
-        if (path && strncmp(path, "/dev/input/event", 16) == 0) {
-            static int (*ev_open)(const char *);
-            if (!ev_open) ev_open = dlsym(RTLD_DEFAULT, "tgemu_evdev_open_path");
-            if (ev_open) {
-                int r = ev_open(path);
-                if (r >= 0) return r;
-            }
-        }
-    }
     if (number == SYS_ioctl) {
         int out;
-        if (answered((int)a1, (int)a2, (void *)a3, &out)) return out;
+        if (answered((int)a2, (void *)a3, &out)) return out;
     }
     if (!g_real_syscall) {
         errno = ENOSYS;

@@ -3,7 +3,7 @@
 #ifndef TGEMU_RIG_H
 #define TGEMU_RIG_H
 
-#define RIG_INPUT_SOCKET "/dev/socket/input"
+#define RIG_INPUT_SOCKET "/dev/input/.socket"
 #define RIG_INPUT_STATE  "/dev/input/.state"
 #define RIG_CLOCK        "/dev/clock_shift"
 #define RIG_NAME         64
@@ -19,8 +19,21 @@
 #define RIG_TURNS   4096
 #define RIG_LEVELS  32
 #define RIG_HEAD    "/dev/head"
+#define RIG_POSES  65536
 
 #include <stdint.h>
+
+/* How the head turns (head.h, goggles/head.py): the poses of a track, in seconds from its start and degrees. Even seq: whole. */
+typedef struct {
+    float s, angle[3]; /* yaw, pitch, roll */
+} rig_pose;
+typedef struct {
+    uint32_t seq, n;
+    int64_t clock_us, from_us; /* CLOCK_MONOTONIC when the MCU's clock was 0, and when the track began */
+    uint32_t repeats, unused;
+    rig_pose pose[RIG_POSES];
+} rig_head;
+_Static_assert(sizeof(rig_head) == 32 + 16 * RIG_POSES, "goggles/head.py writes it");
 
 /* One plane of the display controller, as its owner last had it latched. Even seq: whole. */
 typedef struct {

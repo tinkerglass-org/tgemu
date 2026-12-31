@@ -10,9 +10,9 @@ import struct
 
 from chain.paths import BUILD, ROOT
 from dji.firmware import VERSION
-from goggles.build import tree
+from goggles.build import of, tree
 from setup import fetch, recipes
-from setup.manifest import source
+from setup.manifest import Missing, source
 
 HERE = BUILD / "dji"
 SHIMS, STAGE, PLATFORM = HERE / "shims", HERE / "stage", HERE / "platform"
@@ -51,17 +51,45 @@ def compiler():
 
 
 def build():
-    clang, ndk = compiler()
+    clang, _ = compiler()
     shims(clang)
     launcher(clang)
     recipes.run("cc", "-O2", "-Wall", "-Wextra", ROOT / "dji/video.c", "-ljpeg", "-o", HERE / "video")
-    tree(source("platform"), PLATFORM, for_goggles=True)
-    for name in ("homehud", "txscreen"):
+    recipes.run("cc", "-shared", "-nostdlib", "-xc", "/dev/null", "-o", HERE / "nothing.so")
+    platform(source("platform"), PLATFORM, STAGE, ("homehud", "txscreen"))
+
+
+def platform(checkout, tree_, stage, more=()):
+    """The platform with the mods that its stack.json names, built for real goggles in the folder tree_, and what its installer would put
+    on them in stage. more: mods of sources.toml that are none of those."""
+    _, ndk = compiler()
+    tree(checkout, tree_, for_goggles=True)
+    for name in more:
         mod = source(name)
         if mod.there:
-            fetch.copy(mod, PLATFORM / "mods-external" / name)
+            fetch.copy(mod, tree_ / "mods-external" / name)
     env = {**os.environ, "ANDROID_NDK_HOME": str(ndk), "TG_VERSION_SUFFIX": "dji", "NODE_COMPILE_CACHE": str(HERE / "node-cache")}
-    recipes.run("node", "bin/tg.js", "dev", "build", "--experimental", cwd=PLATFORM, env=env)
-    (bundle,) = (PLATFORM / "out").glob("tinkerglass-*dji.zip")
-    shutil.rmtree(STAGE, ignore_errors=True)
-    recipes.run("node", "--import", "tsx", ROOT / "dji/stage.mts", PLATFORM, bundle, VERSION, STAGE, cwd=PLATFORM)
+    recipes.run("node", "bin/tg.js", "dev", "build", "--experimental", cwd=tree_, env=env)
+    (bundle,) = (tree_ / "out").glob("tinkerglass-*dji.zip")
+    shutil.rmtree(stage, ignore_errors=True)
+    recipes.run("node", "--import", "tsx", ROOT / "dji/stage.mts", tree_, bundle, VERSION, stage, cwd=tree_)
+
+
+def working(folder):
+    """The same of a checkout as it lies there, in a place of its own. Built again when a file of it changed. The folder with it."""
+    checkout = of(folder)
+    if not (checkout.path / "stack.json").exists():
+        raise Missing(f"{folder} is no checkout of TinkerGlass: it has no stack.json")
+    place = BUILD / f"dji-{checkout.path.name}"
+    done, state = place / "stamp", f"{checkout.path} {fetch.state(checkout)}"
+    if not (done.exists() and done.read_text() == state):
+        print(f"building TinkerGlass from {folder}", flush=True)
+        done.unlink(missing_ok=True)
+        recipes.log_of(place.name).unlink(missing_ok=True)
+        recipes.making.append(place.name)  # its output goes into a log
+        try:
+            platform(checkout, place / "platform", place / "stage")
+        finally:
+            recipes.making.pop()
+        done.write_text(state)
+    return place

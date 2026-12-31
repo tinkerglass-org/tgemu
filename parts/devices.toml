@@ -43,6 +43,7 @@ runs = [
 imitated = [
   ["DJI's menus and OSD", "goggles/ui draws a few simple ones; dji/ runs DJI's own"],
   ["Android start-up", "goggles/init.py"],
+  ["Head, wear sensor", "goggles/head.py: a track of angles, a made-up value"],
   ["Flash, power cuts", "goggles/flash.c forgets what was not synced"],
   ["Wi-Fi card", "goggles/ui/wifi_card.c"],
   ["Display, video decoder", "goggles/ui/hal.c keeps their timing; ffmpeg decodes"],

@@ -24,6 +24,7 @@ KNOWN = {  # what a fault says that the platform is known to have
     "updates": "versions on /vendor at once",
 }
 HOW = {
+    "fx_push": {"image": None},
     "memory": {"memory_mb": 700},
     "week": {"uptime": 7 * DAY},
     "days_24": {"uptime": 2**31 / 1000 - 40},

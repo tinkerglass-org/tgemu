@@ -8,7 +8,6 @@ switched off.
 """
 
 import contextlib
-import json
 import mmap
 import os
 import pathlib
@@ -23,18 +22,16 @@ import threading
 import time
 from typing import Any
 
+import control  # ty: ignore[import-not-found]
+from head import Head  # ty: ignore[import-not-found]
+from inputs import FIRST, STICK, Inputs  # ty: ignore[import-not-found]
+
 DEV = pathlib.Path("/dev")
 PROPS = DEV / "props"
-RIG_H = dict(re.findall(r"^#define (RIG_\w+) +(\S+)$", pathlib.Path("/system/rig.h").read_text(), re.M))
-STATE, NAME, DEVICES = int(RIG_H["RIG_STATE"]), int(RIG_H["RIG_NAME"]), int(RIG_H["RIG_DEVICES"])
-HELLO, GRAB = int(RIG_H["RIG_HELLO"], 16), int(RIG_H["RIG_GRAB"], 16)
-EVENT = struct.Struct("<qqHHi")
-UINPUT, STICK, FIRST = 1, 2, 3
 SELINUX_AT, SELINUX_WORD = 0x17E6888, 0x01000100  # TinkerGlass's contract/firmware.json: enforcing
 REBOOT, OFF = 10, 11
 UI = ["/system/bin/dji_glasses", "-g", "-f"]
-INPUTS = {0: "gpio-keys", 3: "omc_keys"}
-MOTION = {5: "ext_touch", 6: "ext_key", 7: "wheel_keys"}
+TOUCH, MOTION = 1, {4: "wheel_keys"}  # the other devices of RC Motion 3 are there without it
 STOCK = {
     "ro.dji.build.version": "10.00.67.17",
     "ro.build.display.id": "tgemu",
@@ -59,88 +56,6 @@ def write(path, text):
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
-
-
-# ---- the buttons: an input device is a set of readers, and whoever grabbed it is the only one that hears it ----
-
-
-class Inputs:
-    def __init__(self):
-        self.readers = {}  # device: [socket]
-        self.grabbed = {}
-        with open(RIG_H["RIG_INPUT_STATE"].strip('"'), "w+b") as f:
-            f.truncate(STATE * DEVICES)
-            self.state = mmap.mmap(f.fileno(), STATE * DEVICES)
-        for n, name in INPUTS.items():
-            self.plug(n, name)
-        s = socket.socket(socket.AF_UNIX)
-        s.bind(RIG_H["RIG_INPUT_SOCKET"].strip('"'))
-        s.listen(64)
-        threading.Thread(target=self.accept, args=(s,), daemon=True).start()
-
-    def plug(self, n, name):
-        self.state[n * STATE : (n + 1) * STATE] = name.encode().ljust(NAME, b"\0") + bytes(STATE - NAME)
-        os.mknod(DEV / f"input/event{n}")  # not open(): that one is ours for these names (goggles/ui/shim.c)
-
-    def unplug(self, n):
-        (DEV / f"input/event{n}").unlink(missing_ok=True)
-        with lock:
-            for s in self.readers.pop(n, []):
-                s.shutdown(socket.SHUT_RDWR)
-            self.grabbed.pop(n, None)
-
-    def accept(self, s):
-        while True:
-            one, _ = s.accept()
-            threading.Thread(target=self.serve, args=(one,), daemon=True).start()
-
-    def serve(self, s):
-        """One open device: first who it is, then what it writes."""
-        device = None
-        try:
-            _, _, kind, device, reads = EVENT.unpack(s.recv(EVENT.size, socket.MSG_WAITALL))
-            if kind != HELLO:
-                return
-            if reads:
-                with lock:
-                    self.readers.setdefault(device, []).append(s)
-            s.send(b"\0")
-            while len(raw := s.recv(EVENT.size, socket.MSG_WAITALL)) == EVENT.size:
-                _, _, kind, key, value = EVENT.unpack(raw)
-                if kind != GRAB:
-                    self.event(3 + FIRST if device == UINPUT else device, kind, key, value)
-                    continue
-                with lock:
-                    if value and self.grabbed.get(device) in (None, s):
-                        self.grabbed[device] = s
-                    elif not value and self.grabbed.get(device) is s:
-                        del self.grabbed[device]
-        except OSError:
-            pass
-        finally:
-            with lock:
-                if s in self.readers.get(device, []):
-                    self.readers[device].remove(s)
-                if self.grabbed.get(device) is s:
-                    del self.grabbed[device]
-            s.close()
-
-    def event(self, device, kind, key, value):
-        """A key that does not change is no event, as in the kernel; 2 is a repeat."""
-        with lock:
-            n = device - FIRST
-            if kind == 1 and n >= 0 and value != 2:
-                at = n * STATE + NAME + key // 8
-                was = self.state[at] >> key % 8 & 1
-                if was == value:
-                    return
-                self.state[at] = self.state[at] & ~(1 << key % 8) | value << key % 8
-            now = time.time()
-            raw = EVENT.pack(int(now), int(now % 1 * 1e6), kind, key, value)
-            to = [self.grabbed[device]] if device in self.grabbed else self.readers.get(device, [])
-            for s in to:
-                with contextlib.suppress(OSError):
-                    s.send(raw, socket.MSG_DONTWAIT)
 
 
 # ---- services and rc files ----
@@ -349,40 +264,32 @@ def serve_keys():
             elif name in BUTTONS:
                 inputs.event(FIRST, 1, BUTTONS[name], int(down))
                 inputs.event(FIRST, 0, 0, 0)
-            elif name == "TAP":
+            elif name == "TAP" and down != "0":
                 inputs.event(STICK, 4, 10, 1)
 
 
-def serve_control():
-    """What only these goggles can, a JSON line each: {"head": [yaw, pitch, roll]}, {"motion": bool}, {"point": [x, y, pressed]},
-    {"flight": "10"} (connected, armed), {"prop": [name, value]}."""
-    s = socket.socket(socket.AF_UNIX)
-    s.bind("/dev/socket/rig")
-    s.listen(16)
-    while True:
-        one, _ = s.accept()
-        threading.Thread(target=control, args=(one,), daemon=True).start()
+def motion(there):
+    """RC Motion 3 is switched on, or off."""
+    for n, name in MOTION.items():
+        inputs.plug(n, name) if there else inputs.unplug(n)
 
 
-def control(s):
-    with s, s.makefile() as lines:
-        for line in lines:
-            ask = json.loads(line)
-            if "head" in ask:
-                head[:12] = struct.pack("<3f", *ask["head"])
-            elif "motion" in ask:
-                for n, motion in MOTION.items():
-                    inputs.plug(n, motion) if ask["motion"] else inputs.unplug(n)
-            elif "point" in ask:  # in pixels
-                x, y, press = ask["point"]
-                contact = [(3, 57, 1 if press else -1)] if press is not None else []
-                for kind, axis, value in [(3, 53, x), (3, 54, y), *contact, (0, 0, 0)]:
-                    inputs.event(FIRST + 5, kind, axis, value)
-            elif "flight" in ask:
-                write("/dev/flight", ask["flight"])
-            elif "prop" in ask:
-                change(*ask["prop"])
-            s.sendall(b"ok\n")
+def point(at):
+    """[x, y, pressed] in pixels: what it points at. pressed is None while nothing changes about it."""
+    x, y, press = at
+    contact = [(3, 57, 1 if press else -1)] if press is not None else []
+    for kind, axis, value in [(3, 53, x), (3, 54, y), *contact, (0, 0, 0)]:
+        inputs.event(FIRST + TOUCH, kind, axis, value)
+
+
+# "10": connected, armed
+CONTROL = {
+    "head": lambda what: head.ask(what),
+    "motion": motion,
+    "point": point,
+    "flight": lambda what: write("/dev/flight", what),
+    "prop": lambda what: change(*what),
+}
 
 
 # ---- power-on ----
@@ -407,8 +314,6 @@ def kernel():
     subprocess.run("ip addr flush dev wlan0; ip link set wlan0 down", shell=True, check=False, stderr=subprocess.DEVNULL)
     if not pathlib.Path("/dev/clock_shift").exists():
         write("/dev/clock_shift", "\0" * 8)
-    with open("/dev/head", "wb") as f:
-        f.write(bytes(12))
 
 
 def selinux():
@@ -470,12 +375,11 @@ def main():
     for name, value in STOCK.items():
         put(name, value)
     global inputs, services, head
-    inputs, services = Inputs(), Services()
-    with open("/dev/head", "r+b") as f:
-        head = mmap.mmap(f.fileno(), 12)
+    inputs, services, head = Inputs(DEV / "input"), Services(), Head(DEV / "head")
     # subprocess.run waits for its own child: only what is started by fork here is reaped by hand
-    for work in (tied, selinux, serve_properties, serve_keys, serve_control):
+    for work in (tied, selinux, serve_properties, serve_keys):
         threading.Thread(target=work, daemon=True).start()
+    threading.Thread(target=control.serve, args=("/dev/socket/rig", CONTROL), daemon=True).start()
     services.start("dji_glasses")
     write("/dev/up", "1")
     after = float(sys.argv[1]) if len(sys.argv) > 1 else 2.0

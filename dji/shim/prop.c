@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Android properties for DJI's programs without init's property service.
- * Reads KEY=VALUE lines from the file /shims/props. */
+/* Android properties for DJI's programs without init's property service: KEY=VALUE lines of the file /shims/props, and what this
+ * process sets itself. Only those with which TinkerGlass and init hand over the stock UI are the same for all: files in
+ * /tmp/props, which dji/services.c reads and writes. */
 #include "shim.h"
 #include <fcntl.h>
 #include <stdint.h>
@@ -58,6 +59,35 @@ static struct prop_info *find(const char *name) {
     return NULL;
 }
 
+static int everybodys(const char *name) { return !strcmp(name, "dji.glasses_service") || !strcmp(name, "init.svc.dji_glasses"); }
+
+/* 1: it has a value in /tmp/props. */
+static int read_everybodys(const char *name, char value[PROP_VALUE_MAX]) {
+    char path[NAMEMAX + 16];
+    if (!name || !everybodys(name)) return 0;
+    snprintf(path, sizeof path, "/tmp/props/%s", name);
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    const ssize_t n = read(fd, value, PROP_VALUE_MAX - 1);
+    close(fd);
+    value[n > 0 ? n : 0] = 0;
+    return n > 0;
+}
+
+static void write_everybodys(const char *name, const char *value) {
+    char path[NAMEMAX + 16];
+    if (!strncmp(name, "ctl.st", 6) && !strcmp(value, "dji_glasses")) { /* to init: ctl.start, ctl.stop */
+        value = !strcmp(name, "ctl.start") ? "1" : "0";
+        name = "dji.glasses_service";
+    }
+    if (!everybodys(name)) return;
+    snprintf(path, sizeof path, "/tmp/props/%s", name);
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    if (write(fd, value, strlen(value)) < 0) note("%s: not written\n", path);
+    close(fd);
+}
+
 EXPORT uint32_t __system_property_serial(const struct prop_info *pi) { return pi ? pi->serial : 0; }
 EXPORT uint32_t __system_property_area_serial(void) { return 1; }
 EXPORT int __system_property_area_init(void) { return 0; }
@@ -74,6 +104,8 @@ EXPORT void __system_property_read(const struct prop_info *pi, char *name, char 
     if (value) strncpy(value, pi ? pi->value : "", PROP_VALUE_MAX - 1), value[PROP_VALUE_MAX - 1] = 0;
 }
 EXPORT int __system_property_get(const char *name, char *value) {
+    char shared[PROP_VALUE_MAX];
+    if (value && read_everybodys(name, shared)) return (int)strlen(strcpy(value, shared));
     struct prop_info *pi = find(name);
     if (!pi) {
         if (value) *value = 0;
@@ -101,6 +133,7 @@ EXPORT int __system_property_wait(const struct prop_info *pi, uint32_t old, uint
     return 0;
 }
 EXPORT int __system_property_set(const char *name, const char *value) {
+    write_everybodys(name, value ? value : "");
     struct prop_info *pi = find(name);
     if (pi) {
         snprintf(pi->value, sizeof(pi->value), "%s", value ? value : "");

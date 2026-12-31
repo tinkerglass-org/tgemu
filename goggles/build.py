@@ -30,9 +30,14 @@ def tree(platform, to=PLATFORM, for_goggles=False):
     """The platform's tree to build in, with each mod at the commit that its stack.json names.
     for_goggles: as it is, for ARM."""
     fetch.copy(platform, to)
+    manager = json.loads((to / "package.json").read_text())["packageManager"].partition("+")[0]
     stack = to / "stack.json"
     for name, mod in json.loads(stack.read_text())["mods"].items():
-        fetch.copy(pinned(name, mod["url"], mod["rev"]), to / "mods-external" / name)
+        there = fetch.copy(pinned(name, mod["url"], mod["rev"]), to / "mods-external" / name)
+        if (there / "pnpm-lock.yaml").exists():
+            recipes.run("npx", "-y", manager, "install", "--frozen-lockfile", "--ignore-scripts", "--ignore-workspace", cwd=there)
+        if mod.get("make"):  # what the mod has no copy of in git
+            recipes.run("node", mod["make"], cwd=there)
     stack.unlink()  # else the build fetches the mods by itself
     if not for_goggles:
         shutil.rmtree(to / "mods/analog", ignore_errors=True)
@@ -48,7 +53,6 @@ def tree(platform, to=PLATFORM, for_goggles=False):
         (analog / "camera").mkdir(exist_ok=True)
         for name in ("field.h", "geo.h", "geo.c", "world.c", "world.h"):
             shutil.copy(ROOT / "camera" / name, analog / "camera" / name)
-    manager = json.loads((to / "package.json").read_text())["packageManager"].partition("+")[0]
     recipes.run("npx", "-y", manager, "install", "--frozen-lockfile", "--reporter=append-only", cwd=to)
     git = ["git", "-C", to, "-c", "user.name=tgemu", "-c", "user.email=tgemu@localhost"]
     for words in (

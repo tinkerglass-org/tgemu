@@ -11,8 +11,10 @@ import signal
 import sys
 import threading
 
+from chain.paths import TOOLS
+from dji.build import HERE, working
 from dji.feed import Feed, flight
-from dji.sandbox import STATE, Sandbox
+from dji.sandbox import HOME, Sandbox
 from setup.manifest import Missing
 
 
@@ -21,6 +23,14 @@ def options(parser):
     parser.add_argument(
         "--flight", metavar="RUN", default="auto", help="behind the live view: a stored run, none, or (default) one in the air"
     )
+    parser.add_argument(
+        "--state",
+        type=pathlib.Path,
+        default="state",
+        metavar="NAME",
+        help="the goggles' own files, which stay: a name, or a folder. Each has its own; one UI at a time can use it",
+    )
+    parser.add_argument("--platform", metavar="CHECKOUT", help="TinkerGlass from this checkout as it lies there, not from sources.toml")
     parser.add_argument("--fresh", action="store_true", help="with empty /data, and a new /vendor")
 
 
@@ -30,7 +40,9 @@ def serve(chosen):
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # a Ctrl+C is for all: who started this ends it
     threading.Thread(target=lambda: (sys.stdin.read(), ended.set()), daemon=True).start()
     folder = flight(chosen.flight)
-    sandbox = Sandbox(chosen.folder, chosen.aircraft, chosen.fresh, linked=bool(folder))
+    state = chosen.state if chosen.state.is_absolute() or len(chosen.state.parts) > 1 else HOME / chosen.state
+    built = working(chosen.platform) if chosen.platform else HERE
+    sandbox = Sandbox(chosen.folder, chosen.aircraft, chosen.fresh, linked=bool(folder), state=state.absolute(), built=built)
     feed = Feed(folder, sandbox) if folder else None
     try:
         sandbox.start()
@@ -47,8 +59,12 @@ def serve(chosen):
                     "frame": str(sandbox.tmp / "frame"),
                     "keys": str(sandbox.dev / "keys"),
                     "net": sandbox.inside(),
-                    "root": str(STATE.resolve()),
+                    "root": str(sandbox.state.resolve()),
                     "can": [],
+                    "platform": str(sandbox.platform),
+                    "enter": sandbox.enter(),
+                    "first": [],
+                    "tg": {"ANDROID_NDK_HOME": str(TOOLS / "ndk"), "TG_VERSION_SUFFIX": "dji"},
                     "private": True,
                 }
                 new = chosen.folder / "goggles.json.new"

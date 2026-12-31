@@ -30,6 +30,16 @@ Copying only reads, then compares every file with the goggles. A copy that you h
 | `./tgemu dji --aircraft avata2` | another drone: `o4-pro`, `o4`, `o3`, `avata`, `avata2`, `avata360`, `neo`, `neo2`, `air3`, `mini4-pro` |
 | `./tgemu dji --flight RUN` | a stored run behind the live view. One that is in the air is taken by itself |
 | `./tgemu dji --fresh` | forget all settings |
+| `./tgemu dji --state NAME` | settings and mods of its own, so that another one can run beside it; a name, or a folder |
+| `./tgemu dji --platform CHECKOUT` | TinkerGlass from a checkout as it lies there, built again when a file of it changed |
+
+For the one that runs (the newest, if there are more), from a second terminal:
+
+| | |
+|---|---|
+| `./tgemu goggles tg status` | TinkerGlass's own `tg`: config, logs, `ui` |
+| `./tgemu goggles mod FOLDER` | builds a mod and installs it |
+| `./tgemu goggles key --hold 0.4 UP` | [buttons](goggles.md), as Linux's input devices act, `EVIOCGRAB` included |
 
 Pictures of DJI's UI are DJI's: `--shot` does not write them into this repository.
 

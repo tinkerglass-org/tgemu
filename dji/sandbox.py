@@ -23,7 +23,7 @@ from typing import Any
 from chain import child
 from chain.paths import WORK
 from dji import firmware
-from dji.build import HERE, SHIMS, STAGE
+from dji.build import HERE, SHIMS
 from dji.hands import EV_KEY, EV_SYN, KEYS, Hands, first_settings
 from goggles.inputs import FIRST, Inputs
 from goggles.seen import memory
@@ -35,6 +35,8 @@ STATE = HOME / "state"
 W, H, HEAD = 1920, 1080, 64
 FRAME = W * H * 4
 INSIDE = "/shims/lib/loader.so"
+SHELL = {"PATH": "/system/bin:/system/xbin", "ANDROID_ROOT": "/system", "ANDROID_DATA": "/data"}
+FOR_SHELL = ("prop.so", "input.so", "mcu.so", "mount.so", "xattr.so")
 PRELOAD = [
     "prop",
     "log",
@@ -118,40 +120,53 @@ def below(pid):
 class Sandbox(Hands):
     ui: Any = None
 
-    def __init__(self, folder, aircraft="o4-pro", fresh=False, linked=False, modem_state=None):
-        """folder: that of the run, where the logs stay. linked: a flight feeds the video plane, so an O4 is present."""
+    def __init__(self, folder, aircraft="o4-pro", fresh=False, linked=False, modem_state=None, state=STATE, built=HERE):
+        """folder: that of the run, where the logs stay. linked: a flight feeds the video plane, so an O4 is present. state: the folder
+        with /data, /vendor and the others, which one UI at a time can use. built: where the platform is (dji/build.py)."""
         if aircraft not in AIRCRAFT and not aircraft.isdigit():
             raise Missing(f"no aircraft {aircraft}; there are {', '.join(AIRCRAFT)}, or a product number of DJI's")
         self.product = AIRCRAFT.get(aircraft) or int(aircraft)
         self.modem_state = modem_state if modem_state is not None else 4 if linked else 6
         self.system = firmware.found()
-        if not (STAGE / "index").exists():
+        self.state, self.stage, self.platform = pathlib.Path(state), built / "stage", built / "platform"
+        if not (self.stage / "index").exists() or not (SHIMS / "input.so").exists():
             raise Missing("not built: ./tgemu setup dji")
-        HOME.mkdir(parents=True, exist_ok=True)
-        self.lock = open(HOME / "lock", "w")
+        self.state.mkdir(parents=True, exist_ok=True)
+        self.lock = open(self.state.with_name(f"{self.state.name}.lock"), "a+")
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise Missing("DJI's UI is running already; there can be one") from None
+            self.lock.seek(0)
+            raise Missing(
+                f"DJI's UI runs already with {self.state}: {self.lock.read().strip()}. For another one beside it: --state NAME"
+            ) from None
+        self.lock.truncate(0)
+        self.lock.write(f"process {os.getpid()}, {folder}\n")
+        self.lock.flush()
         self.folder, self.qemu, self.ended = folder, qemu(), threading.Event()
         self.dev = memory("dji")
         self.prepare(fresh)
-
     def prepare(self, fresh):
         if fresh:
-            firmware.remove(STATE)
+            firmware.remove(self.state)
         for name in ("data", "cache", "blackbox"):
-            (STATE / name).mkdir(parents=True, exist_ok=True)
-        if not (STATE / "vendor").exists():
-            shutil.copytree(self.system / "vendor-root", STATE / "vendor", symlinks=True)
-            firmware.writable(STATE / "vendor")
+            (self.state / name).mkdir(parents=True, exist_ok=True)
+        if not (self.state / "vendor").exists():
+            shutil.copytree(self.system / "vendor-root", self.state / "vendor", symlinks=True)
+            firmware.writable(self.state / "vendor")
         for stale in ("health", "ui.state", "ui.state.req"):
-            (STATE / "data/tinkerglass/run" / stale).unlink(missing_ok=True)
+            (self.state / "data/tinkerglass/run" / stale).unlink(missing_ok=True)
         shims = self.dev / "shims/lib/loader.so"
         shutil.copytree(SHIMS, shims)
         shutil.copy(HERE / "launcher", self.dev / "launcher")
         shutil.copy(HERE / "services", self.dev / "shims/services")
         (self.dev / "shims/dji_glasses.real").touch()
+        for name in FOR_SHELL:
+            for lib, file in (("$LIB", SHIMS / name), *((lib, HERE / "nothing.so") for lib in ("lib64", "lib/x86_64-linux-gnu"))):
+                (there := self.dev / "shims" / lib / "shell" / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(file, there)
+        (self.dev / "enforce").write_text("0")
+        (self.dev / "shims/domain").write_text("u:r:dji_services:s0")
         (self.folder / "service-logs").mkdir(exist_ok=True)
         known = {"ro.boot.mode": "normal", "dji.goggles.mode": "released", "persist.sys.timezone": "GMT"}
         for file in (self.system / "sysroot/build.prop", self.system / "vendor-root/build.prop"):
@@ -175,7 +190,8 @@ class Sandbox(Hands):
         self.service_props()
 
     def service_props(self):
-        """The properties the real boot script sets to start DJI's background services (product_config.sh)."""
+        """The properties that are in no build.prop: those with which the boot script starts DJI's background services
+        (product_config.sh), and the version."""
         props = self.dev / "shims/props"
         lines = props.read_text().splitlines()
         names = {line.partition("=")[0] for line in lines if "=" in line}
@@ -191,13 +207,14 @@ class Sandbox(Hands):
             "dji.media_player": "1",
             "dji.network_service": "1",
             "dji.blackbox_service_v2": "1",
+            "ro.dji.build.version": "10.00.67.17",  # on the goggles their init sets it: TinkerGlass's contract/firmware.json
         }
         props.write_text("\n".join([*lines, *(f"{name}={value}" for name, value in add.items() if name not in names)]) + "\n")
 
     def first_settings(self):
         """What the first pages of new goggles write: English, and the tour is over. TinkerGlass gets settings
         too: without them a fresh sandbox has a black background and grey status icons."""
-        config = STATE / "data/tinkerglass/config"
+        config = self.state / "data/tinkerglass/config"
         config.mkdir(parents=True, exist_ok=True)
         for mod, lines in (
             ("background", "picture=Stars\n"),
@@ -208,15 +225,23 @@ class Sandbox(Hands):
             file = config / f"{mod}.conf"
             if not file.exists():
                 file.write_text(lines)
-        first_settings(STATE / "data")
+        first_settings(self.state / "data")
+
+    def env(self):
+        return {
+            **SHELL,
+            "TGEMU_APP_PRELOAD": ":".join(f"{INSIDE}/{name}.so" for name in PRELOAD),
+            "TGEMU_PRODUCT_CODE": str(self.product),
+            "TGEMU_UAV_MODEM_STATE": str(self.modem_state),
+        }
 
     def command(self, *words):
-        top, dev, shims = self.system / "sysroot", self.dev, ":".join(f"{INSIDE}/{name}.so" for name in PRELOAD)
+        top, dev = self.system / "sysroot", self.dev
         binds = [
             ("--ro-bind", top, "/system"),
             ("--ro-bind", top / "etc", "/etc"),
-            ("--bind", STATE / "vendor", "/vendor"),
-            *(("--bind", STATE / name, f"/{name}") for name in ("data", "cache", "blackbox")),
+            ("--bind", self.state / "vendor", "/vendor"),
+            *(("--bind", self.state / name, f"/{name}") for name in ("data", "cache", "blackbox")),
             ("--ro-bind", dev / "shims", "/shims"),
             ("--bind", self.tmp, "/tmp"),
             ("--bind", self.folder / "dji.log", "/tmp/dji.log"),
@@ -226,18 +251,11 @@ class Sandbox(Hands):
             *(("--bind", dev / name, f"/dev/{name}") for name in ("binder", "ion", "dji_c2d")),
             ("--bind", dev / "ion", "/dev/ion0"),
             ("--bind", dev / "input", "/dev/input"),
+            ("--ro-bind", dev / "enforce", "/sys/fs/selinux/enforce"),
             ("--ro-bind", dev / "launcher", "/system/bin/dji_glasses"),
             ("--ro-bind", top / "bin/dji_glasses", "/shims/dji_glasses.real"),
         ]
-        known = {
-            "PATH": "/system/bin:/system/xbin",
-            "ANDROID_ROOT": "/system",
-            "ANDROID_DATA": "/data",
-            "LD_PRELOAD": shims,
-            "TGEMU_APP_PRELOAD": shims,
-            "TGEMU_PRODUCT_CODE": str(self.product),
-            "TGEMU_UAV_MODEM_STATE": str(self.modem_state),
-        }
+        known = {**self.env(), "LD_PRELOAD": self.env()["TGEMU_APP_PRELOAD"]}
         # root of its own namespace: so nsenter can bring it telemetry
         inside = ["--unshare-all", "--die-with-parent", "--clearenv", "--unshare-user", "--uid", "0", "--gid", "0"]
         flat = [str(word) for bind in binds for word in bind]
@@ -245,22 +263,24 @@ class Sandbox(Hands):
         return ["nice", "-n", "19", "bwrap", *inside, *flat, *self.qemu, *names, *words]
 
     def install(self):
-        """The platform with its mods, by its own tgd, when another one is there than was built."""
-        index, there = (STAGE / "index").read_text(), STATE / "vendor/tinkerglass"
-        if (there / "current/index").exists() and (there / "current/index").read_text() == index:
+        """The platform with its mods, by its own tgd, when another one was built since the last time. What `tg` changed after
+        that stays."""
+        index, there, last = (self.stage / "index").read_text(), self.state / "vendor/tinkerglass", self.state / "installed"
+        if (there / "current/index").exists() and last.exists() and last.read_text() == index:
             return
         print("installing TinkerGlass", flush=True)
         shutil.rmtree(there, ignore_errors=True)
-        tmp = STATE / "data/tinkerglass/tmp"
+        tmp = self.state / "data/tinkerglass/tmp"
         shutil.rmtree(tmp, ignore_errors=True)
         stage = tmp / f"stage-{secrets.token_hex(8)}"
-        shutil.copytree(STAGE, stage)
+        shutil.copytree(self.stage, stage)
         inside = f"/data/tinkerglass/tmp/{stage.name}"
         done = subprocess.run(
             self.command(f"{inside}/files/bin/tgd", "commit", inside), capture_output=True, text=True, timeout=180, check=False
         )
         if done.returncode:
             raise Missing(f"tgd commit failed ({done.returncode}): {(done.stdout + done.stderr).strip()[-1000:]}")
+        last.write_text(index)
 
     def start(self):
         self.install()
@@ -282,6 +302,17 @@ class Sandbox(Hands):
                     return pid
         return None
 
+    def enter(self):
+        """Before a command of the goggles' shell, for goggles/adb.py, which is in the sandbox's user and network namespaces already.
+
+        It has the shims that `tg` and a session started by it need themselves; the UI's are named in TGEMU_APP_PRELOAD. A qemu that
+        is no static program has this computer's loader read LD_PRELOAD too, and complain about ARM libraries where `tg` reads. Only
+        that loader knows what $LIB is, and it finds an empty library there."""
+        names = [f"{name}={value}" for name, value in {**self.env(), "HOME": "/data"}.items()]
+        shims = ":".join(f"/shims/$LIB/shell/{name}" for name in FOR_SHELL)
+        into = ["env", "-i", *names, shutil.which("nsenter"), "-t", str(self.inside()), "-m", "-p", "-r", "-w"]
+        return [*into, "/system/bin/sh", "-c", f"export LD_PRELOAD='{shims}'; exec \"$@\"", "sh"]
+
     def event(self, kind, code, value):
         n = TOUCH if kind != EV_KEY else GPIO if code in (KEYS["BACK"], KEYS["OK"]) else OMC
         self.inputs.event(FIRST + n, kind, code, value)
@@ -291,7 +322,7 @@ class Sandbox(Hands):
     def same_starts(self):
         """A program tells in its status file when it started, and others believe it only if /proc says the same. In qemu its own
         /proc/self/stat gives another time than /proc/PID/stat does to the others, so the files get the one that the others see."""
-        run, seen, look = STATE / "data/tinkerglass/run", {}, 0.0
+        run, seen, look = self.state / "data/tinkerglass/run", {}, 0.0
         while not self.ended.wait(0.03):
             if time.monotonic() > look:
                 seen, look = self.starts(), time.monotonic() + 0.25

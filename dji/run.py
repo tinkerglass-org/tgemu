@@ -27,13 +27,15 @@ def command(words):
             return firmware.copy(chosen.force)
         firmware.found()
         more = ["--aircraft", chosen.aircraft, "--flight", "none" if chosen.check else chosen.flight, *["--fresh"] * chosen.fresh]
+        more += ["--state", str(chosen.state), *(["--platform", chosen.platform] if chosen.platform else [])]
+        seconds = 600 if chosen.platform else 60  # it may have to be built
         if not (chosen.check or chosen.shot or chosen.keys):
             from goggles import run
 
-            return run.serve(chosen.port, ui="dji", more=more)
+            return run.serve(chosen.port, ui="dji", more=more, seconds=seconds)
         from goggles.run import another
 
-        with another("dji", more) as machine:
+        with another("dji", more, seconds) as machine:
             if chosen.check:
                 return check(machine)
             press(machine, chosen.keys)

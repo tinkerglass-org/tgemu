@@ -7,6 +7,7 @@ It gets the goggles' network, where nothing but 127.0.0.1 is, a file system with
 
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 
@@ -100,13 +101,14 @@ def put_on(machine, folder):
     name = manifest["id"]
     out = WORK / "mods"
     out.mkdir(parents=True, exist_ok=True)
-    made = PLATFORM / "out/tinkerglass-mod.zip"
+    platform = pathlib.Path(machine.config.get("platform", PLATFORM))
+    made = platform / "out/tinkerglass-mod.zip"
     made.unlink(missing_ok=True)
     pack = ["dev", "pack", f"--dir={folder}"]
     if manifest.get("web", {}).get("panel"):
         if code := show(machine, "dev", "panel", f"--dir={folder}"):
             return code
-        pack.append(f"--panel={PLATFORM / 'out/panels' / name}")
+        pack.append(f"--panel={platform / 'out/panels' / name}")
     if code := show(machine, *pack):
         return code
     shutil.move(made, out / f"{name}.zip")

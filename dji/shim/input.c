@@ -24,19 +24,16 @@ static int is_event(const char *path) { return path && !strncmp(path, "/dev/inpu
 
 /* By the kernel's own calls: between fork() and exec() a program comes through here too, and dlsym() would wait there for ever, for a
  * lock that a thread of its parent had. */
-EXPORT int openat(int dir, const char *path, int flags, ...) {
-    MODE(flags)
+static int do_open(int dir, const char *path, int flags, int mode) {
     if (is_event(path)) return evdev_open(path, flags);
     /* a session that `tg start` starts asks for the UI's SELinux domain: it gets it, and nothing changes */
     if (path && !strncmp(path, "/proc/self/attr/", 16)) path = !strcmp(path + 16, "exec") ? "/dev/null" : "/shims/domain";
     return (int)K(SYS_openat, dir, path, flags, mode);
 }
-EXPORT int open(const char *path, int flags, ...) {
-    MODE(flags)
-    return openat(AT_FDCWD, path, flags, mode);
-}
-EXPORT int __open_2(const char *path, int flags) { return open(path, flags); }
-EXPORT int __openat_2(int dir, const char *path, int flags) { return openat(dir, path, flags); }
+EXPORT int openat(int dir, const char *path, int flags, ...) { MODE(flags) return do_open(dir, path, flags, mode); }
+EXPORT int open(const char *path, int flags, ...) { MODE(flags) return do_open(AT_FDCWD, path, flags, mode); }
+EXPORT int __open_2(const char *path, int flags) { return do_open(AT_FDCWD, path, flags, 0); }
+EXPORT int __openat_2(int dir, const char *path, int flags) { return do_open(dir, path, flags, 0); }
 
 EXPORT int close(int fd) {
     evdev_close(fd);
@@ -67,7 +64,7 @@ EXPORT int ioctl(int fd, int request, ...) {
     return next_ioctl(fd, request, arg);
 }
 
-/* core.display lies before this library and asks the kernel past ioctl(). */
+/* TinkerGlass's modules lie before this library, and those that hook these calls too go on with syscall(). */
 EXPORT long syscall(long number, ...) {
     va_list ap;
     va_start(ap, number);
@@ -75,9 +72,12 @@ EXPORT long syscall(long number, ...) {
                f = va_arg(ap, long);
     va_end(ap);
     int out;
-    if (number == SYS_openat && is_event((const char *)b)) return evdev_open((const char *)b, (int)c);
+    if (number == SYS_openat) return do_open((int)a, (const char *)b, (int)c, (int)d);
     if (number == SYS_ioctl && evdev_ioctl((int)a, (unsigned long)b, (void *)c, &out)) return out;
-    if (number == SYS_close) return close((int)a);
+    if (number == SYS_close) {
+        evdev_close((int)a);
+        return K(SYS_close, a, 0, 0, 0);
+    }
     if (!next_syscall) look_up();
     return next_syscall(number, a, b, c, d, e, f);
 }

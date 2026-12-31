@@ -12,6 +12,9 @@ sudo apt install --no-install-recommends bubblewrap qemu-user-static adb
 sudo dnf install bubblewrap qemu-user-static-aarch64 android-tools
 ```
 
+On Fedora the package registers qemu without the flag `P`. TinkerGlass's loader then sees another program name and loads no mods:
+`/proc/sys/fs/binfmt_misc/qemu-aarch64*` has to say `flags: PF`.
+
 ```sh
 ./tgemu setup dji                 # fetches Android's compiler, 0.7 GB
 ./tgemu dji --copy-firmware       # goggles on USB, with ADB as root: `tg adb` of TinkerGlass gives it

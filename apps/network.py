@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Network mod on this PC: its own network and portal programs in a chroot with the goggles' paths, inside network namespaces. Pairs of
-veth interfaces stand for the Wi-Fi card, stand-ins only for hostapd and wpa_supplicant; the clients are real ones (busybox udhcpc, curl).
-Needs a process namespace of its own, for the /proc of the chroot: tests/test_apps_network.py makes one.
+"""TinkerGlass's Network on this PC, from its core or as the mod it was: its own network program, and the mod's portal, in a chroot with the
+goggles' paths, inside network namespaces. Pairs of veth interfaces stand for the Wi-Fi card, stand-ins only for hostapd and
+wpa_supplicant; the clients are real ones (busybox udhcpc, curl). Needs a process namespace of its own, for the /proc of the chroot:
+tests/test_apps_network.py makes one.
 """
 
 import contextlib
@@ -15,8 +16,14 @@ import time
 
 from apps.common import PROGRAMS
 from chain.paths import BIN, BUILD, PLATFORM, ROOT
+from setup.mods import network_in_core
 
 STAND_INS = BUILD / "native/system"
+CORE = network_in_core(PLATFORM)
+CURRENT = "vendor/tinkerglass/current"
+BIN_FOLDERS = (
+    (f"{CURRENT}/core/bin", f"{CURRENT}/mods/network/bin") if CORE else (f"{CURRENT}/mods/network/bin",)
+)  # other mods know the last
 SYSTEM_NAMES = ("hostapd", "hostapd_cli", "wpa_supplicant", "wpa_cli", "getprop", "iw")
 
 
@@ -89,11 +96,13 @@ class Netroot:
 
     def _install(self):
         r = self.root
-        shutil.copy2(PROGRAMS / "network", r / "vendor/tinkerglass/current/mods/network/bin/network")
-        shutil.copy2(PROGRAMS / "network_portal", r / "vendor/tinkerglass/current/mods/network/bin/network_portal")
-        for src in (PLATFORM / "mods/network/assets").iterdir():
-            if src.is_file():
-                shutil.copy2(src, r / "vendor/tinkerglass/current/mods/network/assets" / src.name)
+        for folder in BIN_FOLDERS:
+            shutil.copy2(PROGRAMS / "network", r / folder / "network")
+        if not CORE:
+            shutil.copy2(PROGRAMS / "network_portal", r / BIN_FOLDERS[0] / "network_portal")
+            for src in (PLATFORM / "mods/network/assets").iterdir():
+                if src.is_file():
+                    shutil.copy2(src, r / CURRENT / "mods/network/assets" / src.name)
         for name in SYSTEM_NAMES:
             shutil.copy2(BIN / "wifi_card", r / "system/bin" / name)
         for name, target in (("ip", "/usr/sbin/ip"), ("busybox", "/usr/bin/busybox")):
@@ -132,8 +141,8 @@ class Netroot:
             p = subprocess.run(cmd, env=self.env(extra_env), stdout=fo, stderr=fe, timeout=timeout, check=False)
         return p.returncode, out.read_text(errors="replace"), err.read_text(errors="replace")
 
-    def network(self, *args, timeout=90, extra_env=None):
-        return self.chroot(["/vendor/tinkerglass/current/mods/network/bin/network", *args], timeout=timeout, extra_env=extra_env)
+    def network(self, *args, timeout=90, extra_env=None, folder=BIN_FOLDERS[0]):
+        return self.chroot([f"/{folder}/network", *args], timeout=timeout, extra_env=extra_env)
 
     def write_conf(self, text):
         (self.root / "config/network.conf").write_text(text)

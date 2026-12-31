@@ -58,4 +58,4 @@ sources pin 0.9.0 (`[source.pcdisplay]`); `local.toml` can name a checkout of an
 
 These tests run in a network of their own: on some computers a program calls every new port, and the link took it for a second PC.
 
-How long the decoder of a slow PC takes counts in every delay: `./tgemu test display` prints it.
+On a PC that cannot decode 100 pictures a second in time the test says "too slow to judge" and is skipped. How long the decoder takes counts in every delay: `./tgemu test display` prints it.

@@ -4,6 +4,7 @@
 Skips if the apps are not built (`./tgemu setup apps`).
 """
 
+import itertools
 import json
 import os
 import pathlib
@@ -230,7 +231,10 @@ def the_latch(root):
     count, drop, _, repeats, _ = display.counters()
     check("shown and repeated make up the refreshes", count + repeats == display.turned() and count + drop == 120, f"{count} + {repeats}")
     text = display.text("plane")
-    check("the counters are in the text as well", "frame cnt: " in text and "total repeat: " in text and text.index("VOP 1") > text.index("plane 6"))
+    check(
+        "the counters are in the text as well",
+        "frame cnt: " in text and "total repeat: " in text and text.index("VOP 1") > text.index("plane 6"),
+    )
     check("the text names who has the plane", "plane 4 - video: order  0, used by pid" in display.text("status"))
     display.close()
 
@@ -241,8 +245,10 @@ def the_crop(root):
     refused = said(process)["refused"]
     turns = display.turns()
     moved = [turn.cx for turn in turns if turn.cy == 60]
-    steps = [b - a for a, b in zip(moved, moved[1:], strict=False) if b != a]
-    check("the part that is shown moves at each refresh, without a new picture", steps.count(2) >= 55 and turns[-1].count == 1, turns[-1].cx)
+    steps = [b - a for a, b in itertools.pairwise(moved) if b != a]
+    check(
+        "the part that is shown moves at each refresh, without a new picture", steps.count(2) >= 55 and turns[-1].count == 1, turns[-1].cx
+    )
     check("a part beyond the picture is refused", refused != 0)
     at_left = display.pixel(0, 500)[0]
     wanted = (16 + 219 * 118 / 2303 - 16) * 298 / 256
@@ -283,7 +289,11 @@ def the_decoder(root):
     check("and wrong pictures until the keyframe", min(out["lost"][21:40]) > 0.3 and max(out["lost"][40:]) < 0.01, out["lost"][21:24])
     tall = clip(root / "tall.hevc", count=8, codec="hevc", block=16)
     lines = said(program(display, "coded_lines", str(tall)))
-    check("HEVC in blocks of 16 comes with all 1088 lines, H.264 with 1080", lines == 1088 and out["lines"] == 1080, f"{lines}, {out['lines']}")
+    check(
+        "HEVC in blocks of 16 comes with all 1088 lines, H.264 with 1080",
+        lines == 1088 and out["lines"] == 1080,
+        f"{lines}, {out['lines']}",
+    )
     check("with all 12 output buffers out it waits for one", out["held"] == 12, out["held"])
     process.kill()
     display.close()

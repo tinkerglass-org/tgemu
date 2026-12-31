@@ -22,10 +22,11 @@
 
 #include "vdec.h"
 
-#define EXPORT  __attribute__((visibility("default")))
-#define BUFFERS 32
-#define STEP    10 /* between the times that ffmpeg gets */
+#define EXPORT   __attribute__((visibility("default")))
+#define BUFFERS  32
+#define STEP     10 /* between the times that ffmpeg gets */
 #define START_MS 5000
+#define SLOW_US  9000
 #define LOST_MS  500 /* ffmpeg gives no picture for what it cannot make sense of */
 
 int duss_hal_mem_map(void *mem, void **va);
@@ -73,11 +74,48 @@ static int start_ffmpeg(void) {
     const char *program = getenv("TGEMU_FFMPEG");
     if (!program) program = "ffmpeg";
     /* no guessing at the start, one thread for the pictures and one for the output: with more it holds some back */
-    const char *argv[] = { program, "-hide_banner", "-loglevel", "repeat+info", "-nostats", "-nostdin", "-probesize", "32",
-                           "-analyzeduration", "0", "-fpsprobesize", "0", "-max_probe_packets", "1", "-threads", "1",
-                           "-flags", "low_delay", "-flags2", O.codec ? "+ignorecrop" : "-ignorecrop", "-c:v", O.codec ? "hevc" : "h264", "-f", "ivf", "-i", "pipe:0",
-                           "-vf", "showinfo=checksum=0", "-fps_mode", "passthrough", "-enc_time_base", "demux", "-threads", "1",
-                           "-pix_fmt", "nv12", "-f", "rawvideo", "-flush_packets", "1", "pipe:1", NULL };
+    const char *argv[] = { program,
+                           "-hide_banner",
+                           "-loglevel",
+                           "repeat+info",
+                           "-nostats",
+                           "-nostdin",
+                           "-probesize",
+                           "32",
+                           "-analyzeduration",
+                           "0",
+                           "-fpsprobesize",
+                           "0",
+                           "-max_probe_packets",
+                           "1",
+                           "-threads",
+                           "1",
+                           "-flags",
+                           "low_delay",
+                           "-flags2",
+                           O.codec ? "+ignorecrop" : "-ignorecrop",
+                           "-c:v",
+                           O.codec ? "hevc" : "h264",
+                           "-f",
+                           "ivf",
+                           "-i",
+                           "pipe:0",
+                           "-vf",
+                           "showinfo=checksum=0",
+                           "-fps_mode",
+                           "passthrough",
+                           "-enc_time_base",
+                           "demux",
+                           "-threads",
+                           "1",
+                           "-pix_fmt",
+                           "nv12",
+                           "-f",
+                           "rawvideo",
+                           "-flush_packets",
+                           "1",
+                           "pipe:1",
+                           NULL };
     D.child = fork();
     if (D.child < 0) return -1;
     if (!D.child) {
@@ -140,6 +178,12 @@ static const char *said(int64_t until) {
     }
 }
 
+static const char *in_folder(const char *name, char path[200]) {
+    const char *folder = getenv("TGEMU_DISPLAY");
+    snprintf(path, 200, "%s/%s", folder && *folder ? folder : "/dev/display", name);
+    return path;
+}
+
 static uint32_t align_up(uint32_t v, uint32_t to) { return (v + to - 1) / to * to; }
 
 /* Puts the picture of one buffer into a free one of the program's. 0: whole. */
@@ -179,11 +223,21 @@ static int decode(void *stream, void *picture, uint64_t number) {
     return waitpid(D.child, NULL, WNOHANG) ? -1 : 0;
 }
 
+/* The file "decoder" of the display's folder: whether this PC keeps up with 100 pictures a second. */
+static void tell(unsigned pictures, unsigned slow) {
+    char path[200];
+    FILE *f = fopen(in_folder("decoder", path), "we");
+    if (!f) return;
+    fprintf(f, "pictures=%u slow=%u\n", pictures, slow);
+    fclose(f);
+}
+
 static void *work(void *arg) {
     (void)arg;
     sigset_t pipes;
     sigemptyset(&pipes), sigaddset(&pipes, SIGPIPE);
     pthread_sigmask(SIG_BLOCK, &pipes, NULL);
+    unsigned pictures = 0, slow = 0;
     for (uint64_t number = 0;; number++) {
         pthread_mutex_lock(&D.mu);
         while (!D.over && !(D.streams && D.pictures)) pthread_cond_wait(&D.changed, &D.mu);
@@ -202,6 +256,8 @@ static void *work(void *arg) {
         const double mbit = U32(stream, LEN) * 8 * 100 / 1e6;
         const int64_t left = began + (int64_t)(D.decode_us > 0 ? D.decode_us : 2600 + 20 * mbit) - now_us();
         if (left > 0) usleep((useconds_t)left);
+        pictures++, slow += now_us() - began > SLOW_US;
+        if (pictures % 50 == 0) tell(pictures, slow);
         O.empty(O.user[0], stream);
         O.full(O.user[2], picture);
     }
@@ -217,9 +273,8 @@ static int vdec_open(const void *cfg) {
 static int vdec_start(const void *cfg) {
     memcpy(&D.align, (const char *)cfg + 0x20, 4);
     char path[200], line[200] = "";
-    const char *folder = getenv("TGEMU_DISPLAY"), *at;
-    snprintf(path, sizeof path, "%s/settings", folder && *folder ? folder : "/dev/display");
-    FILE *f = fopen(path, "re");
+    const char *at;
+    FILE *f = fopen(in_folder("settings", path), "re");
     if (f) {
         if (fgets(line, sizeof line, f) && (at = strstr(line, "decode_us="))) D.decode_us = atof(at + 10);
         fclose(f);

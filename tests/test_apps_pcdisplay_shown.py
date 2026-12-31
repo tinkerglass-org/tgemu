@@ -16,6 +16,7 @@ from apps.wifi_link import Link
 from chain.alone import isolate
 
 STALL_MS = 600
+TOO_SLOW = 77  # tests/all.py: skipped
 wrong = []
 
 
@@ -40,6 +41,7 @@ class Shown:
             self.turns = display.turns()
             self.off_colour = display.colours_wrong(tolerance=12)
             self.drops = display.counters()[1]
+            pictures, slow = (int(word.split("=")[1]) for word in display.text("decoder").split())
         finally:
             link.close()
             bridge.stop()
@@ -47,13 +49,18 @@ class Shown:
             shutil.rmtree(root / "bridge")
             shutil.rmtree(root / "display")
         self.pictures = Trace(root / "trace.json")
+        taken = [one[1] for one in self.pictures.pictures]
+        paused = sum(b - a > 1.4e6 / fps for a, b in itertools.pairwise(taken))
+        if slow > pictures / 50 or paused > len(taken) / 50:
+            print(f"too slow to judge: this PC decoded {slow} of {pictures} pictures too late, and took {paused} of {len(taken)} too late")
+            raise SystemExit(TOO_SLOW)
         self.timed = bool(self.said["info"]["flags"] & REFRESH)
         fresh = [turn for turn in self.turns if turn.fresh]
         self.numbers = [turn.number for turn in fresh]
         self.sent = {taken - self.pictures.start: number for number, taken, *_ in self.pictures.pictures}
         self.lost = [pts for pts in self.sent if pts not in {turn.pts for turn in fresh}]
         self.right = all(self.sent.get(turn.pts) == turn.number for turn in fresh)  # the picture in it is the one that was sent
-        self.ordered = all(a.pts < b.pts for a, b in zip(fresh, fresh[1:], strict=False))
+        self.ordered = all(a.pts < b.pts for a, b in itertools.pairwise(fresh))
         self.ages = [(turn.sync_us - self.pictures.start - turn.pts) / 1e3 for turn in fresh]
 
     def share_lost(self):
@@ -67,7 +74,9 @@ class Shown:
         if not stall_ms - 30 < gap / 1e3 < stall_ms + 60:
             raise SystemExit(f"FAIL no stall of {stall_ms} ms on the panel: the longest time without a new picture was {gap / 1e3:.0f} ms")
         ended, last = began + gap, self.pictures.pictures[-1][1]
-        late = [turn.sync_us for turn in self.turns if ended <= turn.sync_us < last and turn.sync_us - self.pictures.start - turn.pts > 45_000]
+        late = [
+            turn.sync_us for turn in self.turns if ended <= turn.sync_us < last and turn.sync_us - self.pictures.start - turn.pts > 45_000
+        ]
         return (max(late, default=ended) - ended) / 1e3
 
 
@@ -82,13 +91,19 @@ def main():
         check("a PC at 100.000 a second loses pictures on a panel at 100.079", 0.02 < share < 0.10, f"{share:.1%}")
         beat = 1 / (100.079187 - 100)  # s until the PC's clock is a whole refresh behind
         within = [sum((pts / 1e6 - at) % beat < beat / 2 for pts in one.lost) for at in range(13)]
-        check(f"they come in bursts, one in {beat:.1f} s", max(within) > 0.75 * len(one.lost), f"{max(within)} of {len(one.lost)} in one half")
+        check(
+            f"they come in bursts, one in {beat:.1f} s", max(within) > 0.75 * len(one.lost), f"{max(within)} of {len(one.lost)} in one half"
+        )
         if one.timed:
             check("this bridge says how many", abs(told - len(one.lost)) <= 3 and not one.drops, f"{told} of {len(one.lost)}")
             lock = Shown(root, film, "--lock=7", seconds=20, stalls=None)
             check("a PC that follows the panel loses less than half of that", lock.share_lost() < share / 2, f"{lock.share_lost():.1%}")
         else:
-            check("this bridge does not know: it reports each as shown", told == 0 and one.drops >= len(one.lost) - 3, f"{told} of {len(one.lost)}")
+            check(
+                "this bridge does not know: it reports each as shown",
+                told == 0 and one.drops >= len(one.lost) - 3,
+                f"{told} of {len(one.lost)}",
+            )
 
         hold = {"stalls": None, "once": [(2.0, STALL_MS)]}
         behind = {}
@@ -100,9 +115,17 @@ def main():
 
         slow = Shown(root, film, fps=60, stalls=None)
         again = sum(not turn.fresh for turn in slow.turns) / len(slow.turns)
-        check("60 pictures a second: 40 % of the refreshes show one again, and none is lost", 0.37 < again < 0.45 and len(slow.lost) <= 3, f"{again:.0%}")
+        check(
+            "60 pictures a second: 40 % of the refreshes show one again, and none is lost",
+            0.37 < again < 0.45 and len(slow.lost) <= 3,
+            f"{again:.0%}",
+        )
         late = Shown(root, film, "--late=10,8", stalls=None)
-        check("a source that is 8 ms late now and then loses more, and keeps the order", late.ordered and late.share_lost() > 0.04, f"{late.share_lost():.1%}")
+        check(
+            "a source that is 8 ms late now and then loses more, and keeps the order",
+            late.ordered and late.share_lost() > 0.04,
+            f"{late.share_lost():.1%}",
+        )
 
         dark = Shown(root, clip(root / "black.h264", count=100, black=True), seconds=2, stalls=None)
         check("a black stream is found out, though all of it is reported", set(dark.numbers) == {None} and len(dark.off_colour) == 3)

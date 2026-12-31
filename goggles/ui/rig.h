@@ -19,7 +19,7 @@
 #define RIG_TURNS   4096
 #define RIG_LEVELS  32
 #define RIG_HEAD    "/dev/head"
-#define RIG_POSES  65536
+#define RIG_POSES   65536
 
 #include <stdint.h>
 

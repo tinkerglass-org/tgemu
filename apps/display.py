@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The goggles' display and decoder for a mod's program that runs as a plain program of this PC: goggles/ui/hal.c and vcodec.c in a folder of
-their own, and what they show.
+"""The goggles' display and decoder for a mod's program that runs as a plain program of this PC: goggles/ui/hal.c and vcodec.c, with a
+folder of their own, and what they show.
 """
 
 import mmap

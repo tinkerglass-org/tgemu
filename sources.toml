@@ -140,6 +140,13 @@ version = "0.4.0"
 licence = "AGPL-3.0"
 why = "a mod, for a platform without mods"
 
+[source.platform_before]
+url = "https://github.com/tinkerglass-org/tinkerglass"
+commit = "1cfeee31592195d6b132eb438faeec2dcf211685"
+version = "0.5.0"
+licence = "AGPL-3.0"
+why = "upstream's TinkerGlass with Network as a mod, to update from: only for a platform that has it in its core"
+
 # Home HUD is a local mod: local.toml names its checkout, and DJI's emulator installs it when present.
 [source.homehud]
 url = ""

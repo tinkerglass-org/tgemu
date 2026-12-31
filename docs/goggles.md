@@ -43,7 +43,8 @@ commit = "main"
 ```
 
 The pinned one has Network as a mod, and most mods in its tree and its `stack.json`. One with Network in its core (`device/core/network`) has
-no mods: it gets those that `sources.toml` names.
+no mods: it gets those that `sources.toml` names. For such a one `setup` also builds upstream's from before the move, and
+`./tgemu goggles check network_moves` updates from that: a hotspot with a password, a phone on it, Screen Cast 0.8.0, and the rollback.
 `./tgemu test` skips the web app and Screen Cast as a plain program there: both tests are written for the pinned one's.
 
 ## Performance

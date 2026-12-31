@@ -20,6 +20,7 @@ NAME = os.environ.get("TGEMU_RIG", "")  # --rig NAME: another platform tree, bui
 RIG = BUILD / (f"rig-{NAME}" if NAME else "rig")
 PLATFORM = RIG / "platform"
 CARELESS = RIG / "platform-careless"
+BEFORE = RIG / "platform-before"  # Network as a mod, for goggles/uses.py: only beside a platform that has it in its core
 SYSTEM = RIG / "system"
 VERSION = "rig"
 NO_SYNC = ("device/runtime/common/tgc.c", "device/runtime/tgd/install.c")
@@ -106,8 +107,8 @@ def releases():
         folder.mkdir()
     env = {**os.environ, "ANDROID_NDK_HOME": str(RIG / "ndk"), "NODE_COMPILE_CACHE": str(RIG / "node-cache")}
 
-    def tg(*words, **more):
-        recipes.run("node", "bin/tg.js", "dev", *words, cwd=PLATFORM, env={**env, **more})
+    def tg(*words, tree=PLATFORM, **more):
+        recipes.run("node", "bin/tg.js", "dev", *words, cwd=tree, env={**env, **more})
 
     for version in ("a", "b"):
         tg("build", "--core-only", "--out", work / version, TG_VERSION_SUFFIX=version)
@@ -129,6 +130,11 @@ def releases():
         tg("pack", "--dir", folder)
         # by its name: for a mod of two of DJI's goggles there is one for each, written at the same time
         shutil.copy(PLATFORM / "out/tinkerglass-mod.zip", out / f"{name}.zip")
+    if mods.network_in_core(PLATFORM):  # by the TinkerGlass before, as it was released: it has the Network mod's path built in
+        cast = mods.folder(PLATFORM, "screencast")
+        tg("panel", f"--dir={cast}", tree=BEFORE)
+        tg("pack", f"--dir={cast}", f"--panel={BEFORE / 'out/panels/screencast'}", tree=BEFORE)
+        shutil.copy(BEFORE / "out/tinkerglass-mod.zip", out / "screencast.zip")
     shutil.rmtree(work)
 
 
@@ -212,6 +218,9 @@ def build(what="all", platform=None):
     ndk()
     for version in (*CHECKED, VERSION):
         bundle(version)
+    if mods.network_in_core(PLATFORM):
+        tree(source("platform_before"), BEFORE)
+        bundle("before", BEFORE)
     releases()
     site()
     stand_ins()

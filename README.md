@@ -40,6 +40,7 @@ after about 40 s. In VS Code: "Reopen in Container". macOS and Windows: a Linux 
 | `./tgemu vm` | the goggles' [whole firmware in a virtual machine](docs/vm.md) |
 | `./tgemu run flight --set distance=2000` | ELRS over 2 km |
 | `./tgemu run flight --set wifi_signal=-85 --set wifi_busy=50 --set 'wifi_bursts=[0.5,300]'` | bad Wi-Fi: -85 dBm, half of the air taken, 0.5 bursts of 300 ms a second |
+| `./tgemu run flight --set wifi_stalls=bad` | Wi-Fi that stands still again and again and loses nothing ([docs/wifi.md](docs/wifi.md)) |
 | `./tgemu scenarios` | other combinations: a blackbox log flown again, analog video |
 | `./tgemu page` | stored runs, or two in one picture |
 | `./tgemu check flight` | cuts each link in turn and looks whether it shows there, and only there |
@@ -56,6 +57,6 @@ after about 40 s. In VS Code: "Reopen in Container". macOS and Windows: a Linux 
 
 ## More
 
-[Test your mod](docs/test-your-mod.md) · [The goggles](docs/goggles.md) · [DJI's own menus](docs/dji.md) · [The whole firmware](docs/vm.md) · [Analog video and IQ](docs/analog.md) · [The ESP32 board](docs/board.md) · [Add a part](docs/add-a-part.md) · [Contribute](CONTRIBUTING.md) · [Words](docs/words.md)
+[Test your mod](docs/test-your-mod.md) · [The goggles](docs/goggles.md) · [DJI's own menus](docs/dji.md) · [The whole firmware](docs/vm.md) · [Wi-Fi and a PC's picture](docs/wifi.md) · [Analog video and IQ](docs/analog.md) · [The ESP32 board](docs/board.md) · [Add a part](docs/add-a-part.md) · [Contribute](CONTRIBUTING.md) · [Words](docs/words.md)
 
 AGPL-3.0-or-later; files under other terms are in [NOTICE](NOTICE). Not affiliated with DJI, RadioMaster or EdgeTX.

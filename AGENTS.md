@@ -16,7 +16,7 @@ For coding agents. For people: [README.md](README.md).
 | Path | What |
 |---|---|
 | `tgemu`, `chain/cli.py` | the one command |
-| `chain/` | runs the parts, the links between them (`wires.py`), the log and what reads it (`trace.py`), the page's server |
+| `chain/` | runs the parts, the links between them (`wires.py`; Wi-Fi: `stalls.py`, `wifi5.py`), the log and what reads it (`trace.py`), the page's server |
 | `parts/` | the parts; `index.toml` names them, `devices.toml` is the README's picture. `edgetx/`: the TX15 |
 | `scenarios/` | which parts, which settings |
 | `goggles/` | the goggles: flash, start-up, DJI's UI as a stand-in (`ui/`), faults (`cases.py`, `cuts.py`) |

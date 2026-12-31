@@ -1,0 +1,52 @@
+# Wi-Fi and a PC's picture
+
+Two models. Neither is a measurement of your Wi-Fi.
+
+| | Where | What goes through it |
+|---|---|---|
+| 2.4 GHz, 20 MHz | `chain/wires.py`, in a run | telemetry (UDP), a viewer of Screen Cast (TCP) |
+| 5 GHz, 80 MHz | `chain/wifi5.py`, behind `apps/wifi_link.py` | PC Display: pictures there, head poses and reports back |
+
+## Settings of a run
+
+```sh
+./tgemu run flight --set wifi_stalls=bad
+./tgemu run flight --set 'wifi_stall_at=[60,600]'       # one stall of 600 ms, 60 s after the start
+```
+
+| Setting | |
+|---|---|
+| `wifi_signal`, `wifi_busy` | dBm; percent of the air that others take |
+| `wifi_bursts` | `[a second, ms]`: interference. What is sent meanwhile is destroyed: UDP is lost after 7 tries |
+| `wifi_stalls` | `calm`, `bad` or `[a minute, median ms, spread]`: the radio waits. What is sent meanwhile arrives afterwards, in order, all at once |
+| `wifi_stall_at` | `[s, ms]`: one stall more |
+| `wifi_seed` | another number, other stalls. The same number gives the same ones |
+
+A stall holds up one way or both. A receiver that copes with loss may still take 0.3 s old telemetry for new: that is what stalls are for.
+
+## Where the stalls come from
+
+`bad` and `calm` are fitted to one home on one evening: 12 captures, 7 minutes of 1080p video at 100 pictures a second over a 5 GHz mesh. In
+227 freezes over 25 ms there were 5 with a retransmission: Wi-Fi delayed and hardly lost anything. Use `bad` as an example of a bad evening.
+
+A stall was read from the captures as a run of pictures more than 5 ms late, as long as its first picture was late. The model, read in the
+same way (`tests/test_stalls.py`):
+
+| `bad`, way to the goggles | p10 | p50 | p75 | p90 | p95 | p99 |
+|---|---|---|---|---|---|---|
+| length, ms: captures | 5 | 8 | 12 | 23 | 41 | 109 |
+| length, ms: model | 5.5 | 11 | 19 | 34 | 48 | 86 |
+| from one to the next, s: captures | 0.02 | 0.08 | | 0.60 | | 5.4 |
+| from one to the next, s: model | 0.03 | 0.08 | | 0.68 | | 4.5 |
+
+So the middle lengths are up to 60 % too long. Pictures come every 10 ms and miss most short stalls, so the numbers of `wifi_stalls` are not
+those of the table: of the 1300 a minute in `bad`, such a stream sees 155 to 185 (captures: 167).
+
+The way back is worse: about 10 % of the head poses come more than 20 ms late in `bad` (the bad captures: 10 to 22 %), at most 3 % in
+`calm`. Good and bad minutes do not take turns by themselves: change `wifi_stalls` while a run goes.
+
+## The 5 GHz channel
+
+433 Mbit/s, one stream, up to 32 packets in one go, both ways and TCP's answers on the same air. It carries 299 Mbit/s when full; a real pair
+at about -40 dBm got 240 to 310. No other signal was measured, so there is no setting for it. A picture of 29 KB arrives after 1.8 ms at the median; the
+captures had about 3 ms, through a mesh with a second radio hop that is not modelled.

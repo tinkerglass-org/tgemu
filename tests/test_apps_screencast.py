@@ -11,10 +11,15 @@ import tempfile
 import time
 import urllib.request
 
+SKIPPED = 77  # tests/all.py
+
 
 def main():
-    from apps.common import PIXFMT_H264, VERSION, Bridge, WireViewer, small_clip
+    from apps.common import ASSET, PIXFMT_H264, VERSION, Bridge, WireViewer, small_clip
 
+    if not ASSET.exists():
+        print("this platform has no Screen Cast in its tree; `./tgemu goggles check network_moves` runs the released one")
+        return SKIPPED
     root = pathlib.Path(tempfile.mkdtemp(prefix="tgemu-screencast-"))
     clip = small_clip(root / "small.h264")
     b = Bridge(root, clip1=clip, clip2=clip, period_us=22222).start()

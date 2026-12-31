@@ -6,8 +6,10 @@ import re
 import time
 
 from goggles import tg
-from goggles.build import RIG
+from goggles.air import Client
+from goggles.build import BEFORE, PLATFORM, RIG
 from goggles.seen import DATA, VENDOR
+from setup.mods import network_in_core
 
 RELEASE = RIG / "release"
 
@@ -112,5 +114,65 @@ def go_back(t):
     t.expect(version and version[1].endswith("-a"), f"another tgd runs: {json.dumps(t.m.session())}")
 
 
-HOW = {"install": {"image": None}, "go_back": {"image": "two"}}
+def network_moves(t):
+    """An update from a TinkerGlass with Network as a mod to one with it in the core, by the new `tg`, and back. The hotspot's name and
+    password stay, a phone gets on it each time, and Screen Cast 0.8.0, from before the move, finds the link."""
+    conf, password = f"{DATA}/config/network.conf", "a-long-pass-phrase"
+    t.m.platform = str(BEFORE)
+    t.m.boot()
+    time.sleep(1)
+    t.push("before")
+    t.becomes_healthy()
+    for setting in ("mode=hotspot", "ap_ssid=mine", f"ap_psk={password}", "channel=11"):
+        t.tg("config", "network", setting)
+    had = t.m.read(conf)
+    t.expect(password in had, f"the password is not in {conf}")
+    hotspot(t, "with Network as a mod")
+
+    t.m.platform = str(PLATFORM)
+    t.tg("install", f"--bundle={RELEASE}/platform-b.zip", str(RELEASE / "screencast.zip"), "--yes")
+    t.whole("b", when="after the update")
+    t.becomes_healthy(when="after the update")
+    now = re.findall("^mod (.*network) ", t.m.read(f"{VENDOR}/current/index"), re.M)
+    t.expect(now == ["core.network"], f"Network after the update: {now}")
+    t.expect(t.m.read(conf) == had, "the update changed Network's settings")
+    for name in ("network", "core.network"):
+        _, said = t.tg("config", name, "--show-secrets")
+        t.expect(password in said, f"tg config {name} does not know the password: {said[-200:]}")
+    hotspot(t, "with Network in the core")
+    said = t.m.sh(f"TG_RUN_DIR={DATA}/run/network TG_CONFIG_FILE={conf} {VENDOR}/current/mods/network/bin/network status").stdout
+    t.expect("state=up" in said, f"the program where older mods start it: {said[-200:]}")
+    program = t.m.path(f"{VENDOR}/current/mods/screencast/bin/screencast_bridge").read_bytes()
+    t.expect(b"mods/network/bin/network" in program, "this Screen Cast is not from before the move")
+    t.tg("dev", "open", "screencast", "--args=--network")  # without it a request means USB, only a tap looks for the network
+    there = t.wait(lambda: "192.168.4.1" in t.m.read(f"{DATA}/run/screencast/status"), 15)
+    t.expect(there, f"Screen Cast does not find the link: {t.m.read(f'{DATA}/run/screencast/status')!r}")
+
+    t.tg("rollback")
+    t.whole("before", when="after the rollback")
+    t.m.platform = str(BEFORE)
+    t.tg("start", "--full")
+    t.becomes_healthy(when="after the rollback")
+    t.expect(t.m.read(conf) == had, "the rollback changed Network's settings")
+    hotspot(t, "after the rollback")
+
+
+def hotspot(t, when):
+    """Switched on, and a phone gets an address on it."""
+    core = "mod core.network " in t.m.read(f"{VENDOR}/current/index")
+    t.tg("dev", "open", "core.network" if core else "network")
+    state = f"{DATA}/run/network/network.state"
+    t.expect(t.wait(lambda: "state=up" in t.m.read(state), 30), f"no hotspot {when}: {t.m.read(state)!r}")
+    t.expect("ssid=mine" in t.m.read(state), f"another hotspot {when}: {t.m.read(state)!r}")
+    phone = Client(t.m)
+    try:
+        got = phone.join()
+        t.expect((got or "").startswith("192.168.4."), f"no address on the hotspot {when}: {got}")
+    finally:
+        phone.leave()
+
+
+HOW = {"install": {"image": None}, "go_back": {"image": "two"}, "network_moves": {"image": None}}
 ALL = {case.__name__: case for case in (install, tg_use, go_back)}
+if network_in_core(PLATFORM):
+    ALL["network_moves"] = network_moves

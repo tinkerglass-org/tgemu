@@ -60,7 +60,7 @@ def build():
 
 
 def platform(checkout, tree_, stage, more=()):
-    """The platform with the mods that its stack.json names, built for real goggles in the folder tree_, and what its installer would put
+    """The platform with its mods (setup/mods.py), built for real goggles in the folder tree_, and what its installer would put
     on them in stage. more: mods of sources.toml that are none of those."""
     _, ndk = compiler()
     tree(checkout, tree_, for_goggles=True)
@@ -78,8 +78,8 @@ def platform(checkout, tree_, stage, more=()):
 def working(folder):
     """The same of a checkout as it lies there, in a place of its own. Built again when a file of it changed. The folder with it."""
     checkout = of(folder)
-    if not (checkout.path / "stack.json").exists():
-        raise Missing(f"{folder} is no checkout of TinkerGlass: it has no stack.json")
+    if not (checkout.path / "contract/device.json").exists():
+        raise Missing(f"{folder} is no checkout of TinkerGlass: it has no contract/device.json")
     place = BUILD / f"dji-{checkout.path.name}"
     done, state = place / "stamp", f"{checkout.path} {fetch.state(checkout)}"
     if not (done.exists() and done.read_text() == state):

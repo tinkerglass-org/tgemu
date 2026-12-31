@@ -40,6 +40,12 @@ For the one that runs (the newest, if there are more), from a second terminal:
 | `./tgemu goggles tg status` | TinkerGlass's own `tg`: config, logs, `ui` |
 | `./tgemu goggles mod FOLDER` | builds a mod and installs it |
 | `./tgemu goggles key --hold 0.4 UP` | [buttons](goggles.md), as Linux's input devices act, `EVIOCGRAB` included |
+| `./tgemu goggles head swing 15 2` | the head turns; also `YAW PITCH ROLL`, or a file with `seconds yaw pitch roll` in each line |
+| `./tgemu goggles drone armed` | `connected`, `armed` or `gone`, while the UI runs |
+| `./tgemu goggles wear off` | taken off the face; `on` |
+
+The head sends 100 attitudes a second, each stamped with its moment. The wear sensor's two values are made up: they lie far on both
+sides of the limits of DJI's UI, which reads them as it does on the goggles.
 
 Pictures of DJI's UI are DJI's: `--shot` does not write them into this repository.
 

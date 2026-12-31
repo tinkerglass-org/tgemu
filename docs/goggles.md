@@ -29,6 +29,9 @@ hears them, a release included, and what a program writes into a device reaches 
 takes the key for down and loses the next press of it. `./tgemu goggles check fx_push` shows both. How long a finger stays on a button is
 not measured: 0.15 s is made up, and longer than a mod's popup takes to open.
 
+The head turns with `./tgemu goggles head` ([DJI's own UI](dji.md) has the table): 100 attitudes a second, each with the angles and the
+stamp of its moment. `./tgemu goggles drone armed` tells them of a drone.
+
 ## Performance
 
 ```sh

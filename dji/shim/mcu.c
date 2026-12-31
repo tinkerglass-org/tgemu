@@ -4,8 +4,9 @@
  * framework returns -1001 in the sandbox (no DUSS peers). For tinkerglass_hub
  * only, redirect that dlopen here and answer the small DUSS client API the
  * helper uses: MCU start/stop on 0x15/0x31 to imu:2, and 26-byte Glass
- * 0x15/0x32 quaternion packets at 100 Hz for a still head (identity). */
+ * 0x15/0x32 quaternion packets at 100 Hz, which the hub gets for the head of goggles/ui/head.h. */
 #define _GNU_SOURCE
+#include "../../goggles/ui/head.h"
 #include "shim.h"
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -22,7 +23,6 @@
 #define HOST_MEDIA_PLAYER 0x1e03
 #define MSG_MCU_ATTI_SET  ((uint32_t)((0x15u << 16) | 0x31u))
 #define MSG_MCU_ATTI_MSG  ((uint32_t)((0x15u << 16) | 0x32u))
-#define MCU_ATTI_MSG_LEN  26
 
 typedef struct __attribute__((packed)) {
     uint32_t msg_id;
@@ -106,38 +106,24 @@ static void *g_cb_user, *g_cb_client;
 
 static void *feeder(void *arg) {
     (void)arg;
-    uint32_t n = 0;
-    for (;;) {
-        struct timespec ts = { 0, 10000000 };
-        nanosleep(&ts, NULL);
-        duss_cmd_cb cb = NULL;
-        void *user = NULL, *client = NULL;
-        int on;
+    const rig_head *head = head_open("/tmp/head");
+    head_packet packet;
+    if (!head) return NULL;
+    for (int64_t at = 0;;) {
+        head_next(head, &at, &packet);
         pthread_mutex_lock(&g_mu);
-        on = g_on;
-        if (on && g_registered) {
-            cb = g_cb;
-            user = g_cb_user;
-            client = g_cb_client;
-        }
+        duss_cmd_cb cb = g_on && g_registered ? g_cb : NULL;
+        void *user = g_cb_user, *client = g_cb_client;
         pthread_mutex_unlock(&g_mu);
         if (!cb) continue;
-        n++;
-        float q[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
-        uint32_t t = n * 10000u;
-        uint16_t rate = 100;
-        uint8_t evbuf[sizeof(duss_msg_t) + MCU_ATTI_MSG_LEN];
-        memset(evbuf, 0, sizeof evbuf);
+        uint8_t evbuf[sizeof(duss_msg_t) + sizeof packet] = { 0 };
         duss_msg_t *ev = (duss_msg_t *)evbuf;
         ev->msg_id = MSG_MCU_ATTI_MSG;
         ev->dst_host = HOST_MEDIA_PLAYER;
-        ev->len = MCU_ATTI_MSG_LEN;
-        memcpy(ev->data, q, 16);
-        memcpy(ev->data + 16, &t, 4);
-        memcpy(ev->data + 24, &rate, 2);
+        ev->len = sizeof packet;
+        memcpy(ev->data, &packet, sizeof packet);
         cb(client, ev, user);
     }
-    return NULL;
 }
 
 EXPORT int duss_sketch_initialize(void *attr) {

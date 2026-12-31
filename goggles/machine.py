@@ -11,7 +11,6 @@ import pathlib
 import queue
 import shutil
 import signal
-import socket
 import struct
 import subprocess
 import sys
@@ -86,6 +85,8 @@ class Machine(Seen):
                     "shares_net": not alone,
                     "enter": self.enter(user=""),
                     "root": f"/proc/{self.holder.pid}/root{self.folder}/root",
+                    "control": str(self.dev / "socket/rig"),
+                    "flight": str(self.dev / "flight"),
                     "can": ["power", "tap", "head", "flight", "sound", "app"],
                 }
             )
@@ -219,12 +220,3 @@ class Machine(Seen):
                 return got
             time.sleep(0.05)
         raise Failed(f"waited {seconds} s for {what}")
-
-    # ---- what only these can: turn the head, connect a drone (init.py, serve_control) ----
-
-    def ask(self, **line):
-        with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(3)
-            s.connect(str(self.dev / "socket/rig"))
-            s.sendall(json.dumps(line).encode() + b"\n")
-            return s.recv(10) == b"ok\n"

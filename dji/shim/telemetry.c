@@ -2,7 +2,8 @@
 /* Feeds DJI's own OSD handlers from the flight telemetry of dji/feed.py. The UI has mcu.c's DUSS, which carries no flight
  * controller messages, so the FlyCtrlManager handlers that decode the FC's OSD and home messages never run. The feed writes the
  * decoded state to /tmp/telemetry; this thread calls those two handlers with the same 0x43 and 0x44 payloads they would get
- * over DUSS, and DJI's widgets, protobuf pushes and the home point do the drawing. */
+ * over DUSS, and DJI's widgets, protobuf pushes and the home point do the drawing. Without a flight an aircraft can still be connected
+ * and armed by hand (/tmp/flight): then the first of them goes out with nothing but that in it. */
 #define _GNU_SOURCE
 #include "shim.h"
 #include <dlfcn.h>
@@ -54,6 +55,18 @@ static void read_telemetry(telemetry_t *t) {
     if (n != (ssize_t)size) memset(t, 0, size);
 }
 
+/* 1 when /tmp/flight says so by itself: "11". "10" is connected, "00" gone (goggles/control.py). */
+static int read_flight(int *connected) {
+    char said[2] = "00";
+    int fd = open("/tmp/flight", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (read(fd, said, sizeof said) < 0) said[0] = 0;
+        close(fd);
+    }
+    *connected = said[0] == '1';
+    return *connected && said[1] == '1';
+}
+
 static void event(void *buffer, uint32_t len, const uint8_t *payload) {
     memset(buffer, 0, 0x14 + 96);
     memcpy((uint8_t *)buffer + 0x10, &len, sizeof len);
@@ -94,6 +107,8 @@ static void *runner(void *arg) {
     void (*push_osd)(void *, void *, void *, void *) = NULL;
     void (*push_home)(void *, void *, void *, void *) = NULL;
     void (*push_signal)(int) = NULL;
+    void (*push_unit_armed)(_Bool) = NULL;
+    int unit_armed = 0;
     const int homehud = homehud_installed();
     if (!homehud) {
         while (!manager) {
@@ -115,8 +130,15 @@ static void *runner(void *arg) {
     for (;;) {
         usleep(100000);
         telemetry_t t;
+        int connected;
+        const int by_hand = read_flight(&connected);
         read_telemetry(&t);
-        if (!t.home_valid || t.lat == 0.0 || t.lon == 0.0) continue;
+        const int somewhere = t.home_valid && t.lat != 0.0 && t.lon != 0.0;
+        t.armed |= by_hand;
+        /* For an air unit the UI takes this one from another message than the OSD data. */
+        if (!push_unit_armed) push_unit_armed = lookup("DeviceFlycontrolAirUnitStatusArmFlightMode_Push");
+        if (push_unit_armed && unit_armed != (connected && t.armed)) push_unit_armed(unit_armed = connected && t.armed);
+        if (!connected || (homehud && !somewhere)) continue;
         if (!waited) {
             waited = 1;
             usleep(500000); /* let the UI build its OSD views */
@@ -126,7 +148,7 @@ static void *runner(void *arg) {
         if (!push_signal) push_signal = lookup("DeviceVTSignalQualityDown_PushData");
         if (push_signal) push_signal(100);
         if (homehud) continue;
-        if (!sent_home || fabs(t.home_lat - sent_lat) > 1e-9 || fabs(t.home_lon - sent_lon) > 1e-9) {
+        if (somewhere && (!sent_home || fabs(t.home_lat - sent_lat) > 1e-9 || fabs(t.home_lon - sent_lon) > 1e-9)) {
             uint8_t payload[83] = { 0 };
             double lon = t.home_lon * rad, lat = t.home_lat * rad;
             memcpy(payload + 0x00, &lon, 8);
@@ -160,7 +182,7 @@ static void *runner(void *arg) {
             uint32_t status = ((uint32_t)4 << 18) | (1u << 15) | ((uint32_t)t.armed << 3);
             memcpy(p + 0x20, &status, 4);
             p[0x24] = (unsigned char)t.sats; /* satellites in view */
-            p[0x49] = 1;                     /* D2H valid: X/Y to home follow */
+            p[0x49] = (uint8_t)somewhere;    /* D2H valid: X/Y to home follow */
             float x, y;
             home_vector(&t, &x, &y);
             memcpy(p + 0x4a, &x, 4);

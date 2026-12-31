@@ -14,6 +14,7 @@ from typing import Any
 from chain.page import TYPES, free_port
 from goggles import run, sound
 from goggles.build import RIG
+from goggles.seen import Failed
 
 WEB = pathlib.Path(__file__).parent.parent / "web"
 MORE = {
@@ -138,9 +139,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.life.tg(ask["tg"])
             elif "boot" in ask:
                 self.life.tg("boot", "on" if ask["boot"] else "off")
-            elif {"head", "flight"} & set(ask) & set(self.life.machine.can) and self.life.machine.on():
+            elif {"head", "flight", "wear"} & set(ask) & set(self.life.machine.can) and self.life.machine.on():
                 self.life.machine.ask(**ask)
-        except OSError as error:
+        except (OSError, Failed) as error:
             return self.reply(409, str(error).encode())
         return self.reply(200, b"ok")
 

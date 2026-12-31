@@ -10,6 +10,7 @@ import os
 import pathlib
 import re
 import shutil
+import socket
 import struct
 import tempfile
 import threading
@@ -22,6 +23,7 @@ DATA, VENDOR = "/data/tinkerglass", "/vendor/tinkerglass"
 HOLD = 0.15  # s that a finger stays on a button; made up, a program that opens on the press is up before it is let go
 SHM = pathlib.Path("/dev/shm")
 HEAD = struct.Struct("<IIIIq")  # goggles/ui/panel.c, struct out
+HUB, IMU, HUB_MAGIC = struct.Struct("<IHBBiI"), struct.Struct("<ffffIIQ"), 0x42484754  # TinkerGlass's device/sdk/tg_hub.h
 
 
 class Failed(RuntimeError):
@@ -116,6 +118,39 @@ class Seen:
             time.sleep(hold)
             self.key(name, False)
             time.sleep(gap)
+
+    def ask(self, **line):
+        """What is done to them besides the buttons (goggles/control.py): turn the head, connect a drone, take them off."""
+        if not self.config.get("control"):
+            raise Failed(f"{self.ui}: these goggles have buttons only")
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(self.config["control"])
+            s.sendall(json.dumps(line).encode() + b"\n")
+            if (said := s.recv(1000).decode().strip()) != "ok":
+                raise Failed(said or "no answer")
+        return True
+
+    def poses(self, seconds):
+        """What TinkerGlass's hub sends to a mod that follows the head, for so long: [(w, x, y, z), the MCU's stamp in us, ...]."""
+        folder = os.open(self.path(f"{DATA}/run/hub"), os.O_PATH)  # the path itself can be too long for a socket's address
+        out, ends = [], time.monotonic() + seconds
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as s:
+                s.settimeout(5)
+                s.connect(f"/proc/self/fd/{folder}/hub.sock")
+                s.send(HUB.pack(HUB_MAGIC, 1, 1, 0, 0, 1) + b"tgemu".ljust(32, b"\0"))
+                s.send(HUB.pack(HUB_MAGIC, 1, 2, 1, 0, 2))
+                while time.monotonic() < ends:
+                    data = s.recv(64)
+                    if len(data) == HUB.size + IMU.size and data[6] == 0x82:
+                        *turned, stamp, _, _ = IMU.unpack_from(data, HUB.size)
+                        out.append((tuple(turned), stamp))
+        except TimeoutError:
+            raise Failed("the hub sends no head") from None
+        finally:
+            os.close(folder)
+        return out
 
     def look(self):
         """The file with the newest JPEG, and the program that makes it. In memory, never on a disk."""

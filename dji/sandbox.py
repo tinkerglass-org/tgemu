@@ -25,6 +25,8 @@ from chain.paths import WORK
 from dji import firmware
 from dji.build import HERE, SHIMS
 from dji.hands import EV_KEY, EV_SYN, KEYS, Hands, first_settings
+from goggles import control
+from goggles.head import Head
 from goggles.inputs import FIRST, Inputs
 from goggles.seen import memory
 from setup import system
@@ -69,6 +71,7 @@ AIRCRAFT = {
     "mini4-pro": 126,
 }
 GPIO, TOUCH, OMC = 0, 1, 3  # the input devices (goggles/inputs.py)
+NEAR, FAR = 30000, 100  # what the wear sensor says: made up, far beyond both of the limits that DJI's UI has for it
 STARTED = re.compile(rb"^pid=(\d+)\nstart=(\d+)\n")
 
 
@@ -120,13 +123,12 @@ def below(pid):
 class Sandbox(Hands):
     ui: Any = None
 
-    def __init__(self, folder, aircraft="o4-pro", fresh=False, linked=False, modem_state=None, state=STATE, built=HERE):
+    def __init__(self, folder, aircraft="o4-pro", fresh=False, linked=False, state=STATE, built=HERE):
         """folder: that of the run, where the logs stay. linked: a flight feeds the video plane, so an O4 is present. state: the folder
         with /data, /vendor and the others, which one UI at a time can use. built: where the platform is (dji/build.py)."""
         if aircraft not in AIRCRAFT and not aircraft.isdigit():
             raise Missing(f"no aircraft {aircraft}; there are {', '.join(AIRCRAFT)}, or a product number of DJI's")
         self.product = AIRCRAFT.get(aircraft) or int(aircraft)
-        self.modem_state = modem_state if modem_state is not None else 4 if linked else 6
         self.system = firmware.found()
         self.state, self.stage, self.platform = pathlib.Path(state), built / "stage", built / "platform"
         if not (self.stage / "index").exists() or not (SHIMS / "input.so").exists():
@@ -146,6 +148,12 @@ class Sandbox(Hands):
         self.folder, self.qemu, self.ended = folder, qemu(), threading.Event()
         self.dev = memory("dji")
         self.prepare(fresh)
+        self.head = Head(self.tmp / "head")
+        self.flight("10" if linked else "00")
+        self.wear(True)
+        self.does = {"head": self.head.ask, "flight": self.flight, "wear": self.wear}
+        threading.Thread(target=control.serve, args=(self.dev / "control", self.does), daemon=True).start()
+
     def prepare(self, fresh):
         if fresh:
             firmware.remove(self.state)
@@ -232,7 +240,6 @@ class Sandbox(Hands):
             **SHELL,
             "TGEMU_APP_PRELOAD": ":".join(f"{INSIDE}/{name}.so" for name in PRELOAD),
             "TGEMU_PRODUCT_CODE": str(self.product),
-            "TGEMU_UAV_MODEM_STATE": str(self.modem_state),
         }
 
     def command(self, *words):
@@ -261,6 +268,22 @@ class Sandbox(Hands):
         flat = [str(word) for bind in binds for word in bind]
         names = [word for name, value in known.items() for word in ("--setenv", name, value)]
         return ["nice", "-n", "19", "bwrap", *inside, *flat, *self.qemu, *names, *words]
+
+    def put(self, name, text):
+        """A whole file at once for the shims."""
+        part = self.tmp / f"{name}.new"
+        part.write_text(text)
+        part.replace(self.tmp / name)
+
+    def flight(self, what):
+        """ "10": connected, armed. As the rig has it."""
+        if what not in ("00", "10", "11"):
+            raise ValueError(f"flight is 00 (gone), 10 (connected) or 11 (armed), not {what}")
+        self.put("flight", what)
+
+    def wear(self, on):
+        """On the face, or taken off."""
+        self.put("wear", str(NEAR if on else FAR))
 
     def install(self):
         """The platform with its mods, by its own tgd, when another one was built since the last time. What `tg` changed after

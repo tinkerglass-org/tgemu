@@ -4,11 +4,14 @@
 A setting has to change what is seen, and its old value has to bring the old picture back, pixel for pixel.
 """
 
+import itertools
+import math
 import struct
 import subprocess
 import time
 from typing import Any
 
+from goggles import head
 from goggles.seen import DATA
 
 
@@ -185,6 +188,25 @@ def fx_push(t):
         t.m.press("BACK")
         t.expect(opens(), f"the second push after a taken one is lost {how}")
         t.m.press("BACK")
+
+
+def fx_head(t):
+    """The hub passes on 100 attitudes a second, each stamped with its moment, and the head follows its track."""
+    t.m.boot()
+    t.becomes_healthy()
+    t.m.ask(head=[30, 0, 0])
+    got = t.m.poses(10)
+    stamps = [stamp for _, stamp in got]
+    # the last one of the 10 s can be late
+    t.expect(abs(len(got) - 1000) <= 3, f"{len(got)} attitudes in 10 s")
+    t.expect({b - a for a, b in itertools.pairwise(stamps)} == {10000}, "an attitude was lost, or its stamp is not its moment")
+    yaw = {round(math.degrees(2 * math.atan2(z, w)), 2) for (w, _, _, z), _ in got[50:]}
+    t.expect(yaw == {30.0}, f"a still head at 30 degrees is at {yaw}")
+    t.m.ask(head={"track": head.swing(15, 2), "repeats": True})
+    yaw = [math.degrees(2 * math.atan2(z, w)) for (w, _, _, z), _ in t.m.poses(4)[50:]]
+    fastest = max(abs(b - a) * 100 for a, b in itertools.pairwise(yaw))
+    t.expect(abs(max(yaw) - 15) < 0.05 and abs(min(yaw) + 15) < 0.05, f"a swing of 15 degrees goes from {min(yaw)} to {max(yaw)}")
+    t.expect(abs(fastest - 15 * math.pi) < 0.5, f"its fastest is {fastest} degrees a second")
 
 
 ALL = {name: case for name, case in list(globals().items()) if name.startswith("fx_")}

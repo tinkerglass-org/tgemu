@@ -62,6 +62,7 @@ $("#armed").onchange = (e) => {
   if (e.target.checked) $("#drone").checked = true;
   flight();
 };
+$("#worn").onchange = (e) => tell({ wear: e.target.checked });
 
 function row(line) {
   const m = /^\S+T([\d:]+)\.\d+Z (\w) (\S+?)\[\d+\] (.*)$/.exec(line);

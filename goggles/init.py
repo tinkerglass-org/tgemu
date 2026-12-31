@@ -8,7 +8,6 @@ switched off.
 """
 
 import contextlib
-import json
 import mmap
 import os
 import pathlib
@@ -23,6 +22,8 @@ import threading
 import time
 from typing import Any
 
+import control  # ty: ignore[import-not-found]
+from head import Head  # ty: ignore[import-not-found]
 from inputs import FIRST, STICK, Inputs  # ty: ignore[import-not-found]
 
 DEV = pathlib.Path("/dev")
@@ -267,36 +268,28 @@ def serve_keys():
                 inputs.event(STICK, 4, 10, 1)
 
 
-def serve_control():
-    """What only these goggles can, a JSON line each: {"head": [yaw, pitch, roll]}, {"motion": bool}, {"point": [x, y, pressed]},
-    {"flight": "10"} (connected, armed), {"prop": [name, value]}."""
-    s = socket.socket(socket.AF_UNIX)
-    s.bind("/dev/socket/rig")
-    s.listen(16)
-    while True:
-        one, _ = s.accept()
-        threading.Thread(target=control, args=(one,), daemon=True).start()
+def motion(there):
+    """RC Motion 3 is switched on, or off."""
+    for n, name in MOTION.items():
+        inputs.plug(n, name) if there else inputs.unplug(n)
 
 
-def control(s):
-    with s, s.makefile() as lines:
-        for line in lines:
-            ask = json.loads(line)
-            if "head" in ask:
-                head[:12] = struct.pack("<3f", *ask["head"])
-            elif "motion" in ask:
-                for n, motion in MOTION.items():
-                    inputs.plug(n, motion) if ask["motion"] else inputs.unplug(n)
-            elif "point" in ask:  # in pixels
-                x, y, press = ask["point"]
-                contact = [(3, 57, 1 if press else -1)] if press is not None else []
-                for kind, axis, value in [(3, 53, x), (3, 54, y), *contact, (0, 0, 0)]:
-                    inputs.event(FIRST + TOUCH, kind, axis, value)
-            elif "flight" in ask:
-                write("/dev/flight", ask["flight"])
-            elif "prop" in ask:
-                change(*ask["prop"])
-            s.sendall(b"ok\n")
+def point(at):
+    """[x, y, pressed] in pixels: what it points at. pressed is None while nothing changes about it."""
+    x, y, press = at
+    contact = [(3, 57, 1 if press else -1)] if press is not None else []
+    for kind, axis, value in [(3, 53, x), (3, 54, y), *contact, (0, 0, 0)]:
+        inputs.event(FIRST + TOUCH, kind, axis, value)
+
+
+# "10": connected, armed
+CONTROL = {
+    "head": lambda what: head.ask(what),
+    "motion": motion,
+    "point": point,
+    "flight": lambda what: write("/dev/flight", what),
+    "prop": lambda what: change(*what),
+}
 
 
 # ---- power-on ----
@@ -321,8 +314,6 @@ def kernel():
     subprocess.run("ip addr flush dev wlan0; ip link set wlan0 down", shell=True, check=False, stderr=subprocess.DEVNULL)
     if not pathlib.Path("/dev/clock_shift").exists():
         write("/dev/clock_shift", "\0" * 8)
-    with open("/dev/head", "wb") as f:
-        f.write(bytes(12))
 
 
 def selinux():
@@ -384,12 +375,11 @@ def main():
     for name, value in STOCK.items():
         put(name, value)
     global inputs, services, head
-    inputs, services = Inputs(DEV / "input"), Services()
-    with open("/dev/head", "r+b") as f:
-        head = mmap.mmap(f.fileno(), 12)
+    inputs, services, head = Inputs(DEV / "input"), Services(), Head(DEV / "head")
     # subprocess.run waits for its own child: only what is started by fork here is reaped by hand
-    for work in (tied, selinux, serve_properties, serve_keys, serve_control):
+    for work in (tied, selinux, serve_properties, serve_keys):
         threading.Thread(target=work, daemon=True).start()
+    threading.Thread(target=control.serve, args=("/dev/socket/rig", CONTROL), daemon=True).start()
     services.start("dji_glasses")
     write("/dev/up", "1")
     after = float(sys.argv[1]) if len(sys.argv) > 1 else 2.0

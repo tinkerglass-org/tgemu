@@ -15,8 +15,21 @@
 #define RIG_PANEL  "/dev/display/panel"
 #define RIG_PLANES 8
 #define RIG_HEAD   "/dev/head"
+#define RIG_POSES  65536
 
 #include <stdint.h>
+
+/* How the head turns (head.h, goggles/head.py): the poses of a track, in seconds from its start and degrees. Even seq: whole. */
+typedef struct {
+    float s, angle[3]; /* yaw, pitch, roll */
+} rig_pose;
+typedef struct {
+    uint32_t seq, n;
+    int64_t clock_us, from_us; /* CLOCK_MONOTONIC when the MCU's clock was 0, and when the track began */
+    uint32_t repeats, unused;
+    rig_pose pose[RIG_POSES];
+} rig_head;
+_Static_assert(sizeof(rig_head) == 32 + 16 * RIG_POSES, "goggles/head.py writes it");
 
 /* One plane of the display controller, as its owner last had it latched. Even seq: whole. */
 typedef struct {

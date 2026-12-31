@@ -38,6 +38,7 @@ SHORT = [
     "hang_init@1",
     "clock@1",
     "fx_push@1",
+    "fx_head@1",
     "vendor_full@1",
     "stalled@1",
 ]

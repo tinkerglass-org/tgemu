@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The Wi-Fi between a PC and a program of the goggles that listens on TCP: both ways over the 5 GHz channel of chain/wifi5.py.
 
-    python -m apps.wifi_link --to PORT [--listen PORT] [--stalls calm|bad|60,3.5,0.7] [--stall-at 3 --stall-ms 600] [--seed 1]
+python -m apps.wifi_link --to PORT [--listen PORT] [--stalls calm|bad|60,3.5,0.7] [--stall-at 3 --stall-ms 600] [--seed 1]
 """
 
 import argparse
@@ -27,7 +27,7 @@ class Link:
         self.server = socket.create_server((HOST, listen))
         self.port = self.server.getsockname()[1]
         self.sockets = []
-        self.connected = None  # when, in CLOCK_MONOTONIC as the programs' own times
+        self.connected = []  # when each came, in CLOCK_MONOTONIC as the programs' own times
         threading.Thread(target=self._serve, daemon=True).start()
 
     def close(self):
@@ -51,7 +51,8 @@ class Link:
 class Connection:
     def __init__(self, link, pc, goggles):
         stalls, seed, once, jitter = link.settings
-        link.connected = began = time.monotonic()
+        began = time.monotonic()
+        link.connected.append(began)
         link.sockets = [pc, goggles]
         self.channel = Channel(Stalls(stalls, seed, began, [(began + at, ms) for at, ms in once]), seed, jitter)
         self.ends = {"there": (pc, goggles), "back": (goggles, pc)}

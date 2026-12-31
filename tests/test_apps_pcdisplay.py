@@ -9,6 +9,8 @@ import pathlib
 import shutil
 import tempfile
 
+from chain.alone import isolate
+
 
 def main():
     from apps.common import small_clip
@@ -16,7 +18,7 @@ def main():
 
     root = pathlib.Path(tempfile.mkdtemp(prefix="tgemu-pcdisplay-"))
     clip = small_clip(root / "small.h264")
-    br = PCBridge(root / "pcd").start()
+    br = PCBridge(root / "pcd", panel_hz=100.079187).start()
     wrong = []
     try:
         c = client(
@@ -37,8 +39,11 @@ def main():
             wrong.append(f"bad INFO: {info}")
         if (c.get("configure") or {}).get("status") != 0:
             wrong.append(f"Configure not READY: {c.get('configure')}")
-        if c.get("frameReports", 0) < 30 or c.get("frameReports") != c.get("sentFrames"):
-            wrong.append(f"frames sent/reported: {c.get('sentFrames')}/{c.get('frameReports')}")
+        # a bridge that times its pictures reports those that were seen, and counts the others
+        sent, seen = c.get("sentFrames", 0), c.get("frameReports", 0)
+        others = c.get("unseen", 0) + ((c.get("delay") or {}).get("dropped") or 0)
+        if seen < 30 or not sent - 1 <= seen + others <= sent or others > sent / 10:
+            wrong.append(f"frames sent/reported/others: {sent}/{seen}/{others}")
         ht = c.get("headtrack") or {}
         if ht.get("poses", 0) < 60 or not (80 <= (ht.get("activeRateHz") or 0) <= 120):
             wrong.append(f"head tracking poses/rate: {ht.get('poses')} {ht.get('activeRateHz')}")
@@ -79,4 +84,5 @@ def main():
 
 
 if __name__ == "__main__":
+    isolate()  # some computers have a program that calls every new port: the link would take it for a PC
     raise SystemExit(main())

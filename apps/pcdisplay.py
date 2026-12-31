@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""PC Display on this PC: the real pcdisplay_bridge_host (null decoder, -N) with the platform's own hub (core.hub) and a made-up MCU as the
-IMU, and a PC that speaks the panel's protocol v4 over TCP in the place of the USB link.
+"""PC Display on this PC: its real bridge, with the null decoder (-N) or with our display and decoder (apps/display.py), the platform's own
+hub (core.hub) with a made-up MCU as the IMU, and a PC that speaks the panel's protocol v4 over TCP in the place of the USB link.
 """
 
 import itertools
@@ -17,8 +17,17 @@ from chain.paths import ROOT
 NODE = shutil.which("node")
 
 
+NEWER = PROGRAMS / "pcdisplay/pcdisplay_bridge_host"  # of [source.pcdisplay]
+OWN = os.environ.get("TGEMU_PCDISPLAY")  # another build of the bridge, for all the tests here
+REFRESH = 512  # in Info's flags: it hands its pictures over once a refresh, and reports those that were seen
+
+
 class PCBridge:
-    def __init__(self, root, extra_args=(), hub=True):
+    """display: an apps.display.Display to show pictures on; without one it has its null decoder, which says "shown" at once.
+    panel_hz: a bridge that knows it gives the null decoder a panel of its own. program: another build of the bridge."""
+
+    def __init__(self, root, extra_args=(), display=None, panel_hz=None, program=PROGRAMS / "pcdisplay_bridge_host"):
+        self.display, self.program = display, OWN or program
         self.root = pathlib.Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         for d in ("data/tinkerglass/run/hub", "data/tinkerglass/run/pcdisplay", "log", "vendor/tinkerglass/current/core/bin"):
@@ -32,6 +41,13 @@ class PCBridge:
             "TG_RUN_ROOT": str(self.root / "data/tinkerglass/run"),
             "TG_RUN_DIR": str(self.root / "data/tinkerglass/run/pcdisplay"),
         }
+        if panel_hz:
+            self.env["TG_PANEL_HZ"] = str(panel_hz)
+        if display:
+            self.env |= display.env
+            # what core.display answers when a mod asks it to hide the goggles' own picture
+            (self.root / "data/tinkerglass/run/display").mkdir(parents=True, exist_ok=True)
+            (self.root / "data/tinkerglass/run/display/gui_hidden").write_text("alpha=0\n")
         self.hub: Any = None
         self.bridge: Any = None
         self.port = free_port()
@@ -45,7 +61,8 @@ class PCBridge:
         sock = self.root / "data/tinkerglass/run/hub/hub.sock"
         if not wait_for(lambda: sock.exists(), 5):
             raise RuntimeError("hub did not make hub.sock: " + self.hub_log()[-300:])
-        args = [str(PROGRAMS / "pcdisplay_bridge_host"), "-N", "-p", str(self.port), "-l", str(self.root / "bridge.log"), *self.extra_args]
+        null = [] if self.display else ["-N"]
+        args = [str(self.program), *null, "-p", str(self.port), "-l", str(self.root / "bridge.log"), *self.extra_args]
         self.bridge = subprocess.Popen(args, env=self.env, stdout=self.bridge_out, stderr=self.bridge_out)
         if not wait_for(lambda: self.ready.exists() or (self.bridge.poll() is not None), 5):
             raise RuntimeError("bridge not ready: " + self.log()[-500:])
@@ -115,6 +132,7 @@ class Trace:
     def __init__(self, path):
         said = json.loads(pathlib.Path(path).read_text())
         self.pictures = said["pictures"]  # [picture of the clip, taken, sent, shown, reported], us; 0: never
+        self.start = said["start"]  # a picture's own time counts from here
         self.poses = said["poses"]  # [sampled, arrived]
         self.shown = [one for one in self.pictures if one[3]]
         self.ages = [(shown - taken) / 1e3 for _, taken, _, shown, _ in self.shown]

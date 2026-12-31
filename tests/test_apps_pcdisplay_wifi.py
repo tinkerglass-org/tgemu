@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""PC Display's own bridge behind the made-up Wi-Fi: what a stall does to pictures and poses, and what a limit of pictures on their way is worth.
+"""PC Display's own bridge behind the made-up Wi-Fi: what a stall does to pictures and poses, and what a limit on their number is worth.
 
 The bridge has its null decoder here: it says "shown" as soon as it has a picture. Skips if the apps are not built (`./tgemu setup apps`).
 """
@@ -11,6 +11,7 @@ import tempfile
 from apps.clips import clip, stripped, units
 from apps.pcdisplay import PCBridge, Trace, client
 from apps.wifi_link import Link
+from chain.alone import isolate
 
 STALL_MS = 600
 
@@ -53,16 +54,20 @@ def main():
         check("a cable: no picture lost, none old", not direct["never_shown"] and not direct["old"], direct)
 
         said, _, calm = stream(busy, "--limit=5", stalls="calm")
-        check("calm air: nothing lost, and the limit of 5 leaves next to nothing out", not calm["never_shown"] and said["leftOut"] <= 5, calm)
+        check(
+            "calm air: nothing lost, and the limit of 5 leaves next to nothing out", not calm["never_shown"] and said["leftOut"] <= 5, calm
+        )
         check("calm air: 1 to 5 ms more than the cable", 1 < calm["age_ms"][0] - direct["age_ms"][0] < 5)
 
         hold = {"once": [(2.0, STALL_MS)]}
         _, _, free = stream(busy, **hold)
-        check(
-            "a stall, no limit: all of the pictures come late, one behind the other", free["old"] > 45 and not free["never_shown"], free
-        )
+        check("a stall, no limit: all of the pictures come late, one behind the other", free["old"] > 45 and not free["never_shown"], free)
         said, _, held = stream(busy, "--limit=5", **hold)
-        check("a stall, at most 5 on their way: 5 old ones, and 2 sent to see whether reports got lost", held["old"] <= 7 and not held["never_shown"], held)
+        check(
+            "a stall, at most 5 on their way: 5 old ones, and 2 sent to see whether reports got lost",
+            held["old"] <= 7 and not held["never_shown"],
+            held,
+        )
         check("the PC left out what was taken meanwhile", 35 < said["leftOut"] < 65, said["leftOut"])
         for name, one in (("pictures", held["longest_without_picture_ms"]), ("poses", held["longest_without_pose_ms"])):
             check(f"the stall is one gap in the {name}", STALL_MS - 20 < one < STALL_MS + 60, one)
@@ -83,7 +88,11 @@ def main():
         said, _, _ = stream(four, seconds=1)
         average = four.stat().st_size / 50
         got = said["sentBytes"] / said["sentFrames"]
-        check("four slices a picture go out as one picture", slices == 200 and 0.8 < got / average < 1.2, f"{slices} slices, {got:.0f} bytes each")
+        check(
+            "four slices a picture go out as one picture",
+            slices == 200 and 0.8 < got / average < 1.2,
+            f"{slices} slices, {got:.0f} bytes each",
+        )
     finally:
         bridge.stop()
         shutil.rmtree(root, ignore_errors=True)
@@ -92,4 +101,5 @@ def main():
 
 
 if __name__ == "__main__":
+    isolate()  # some computers have a program that calls every new port: the link would take it for a PC
     raise SystemExit(main())

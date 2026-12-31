@@ -8,7 +8,7 @@ from chain.wifi5 import Channel
 
 PERIOD, POSE_LATER = 0.01, 0.003
 PICTURE, POSE = 29000, 60  # bytes: one of 100 a second at 23 Mbit/s, and a head pose
-# 12 captures of 1080p100 video, one home, one evening. ms late of the first picture in each run of late ones, and s from one run to the next
+# 12 captures of 1080p100 video, one home, one evening: how late the first picture of each late run was, ms, and from one run to the next, s
 LENGTHS = {0.1: 5, 0.5: 8, 0.75: 12, 0.9: 23, 0.95: 41, 0.99: 109}
 GAPS = {0.1: 0.02, 0.5: 0.08, 0.9: 0.60, 0.99: 5.4}
 
@@ -19,7 +19,7 @@ def part_of(values, share):
 
 
 def through(stalls, seconds, picture=PICTURE):
-    """A picture there and a pose back, 100 times a second: {way: [(sent, ms on the way), ...]}. Fails unless all come, whole and in order."""
+    """A picture there and a pose back, 100 times a second: {way: [(sent, ms on the way), ...]}. All come, whole and in order."""
     sizes, later = {"there": picture, "back": POSE}, {"there": 0.0, "back": POSE_LATER}
     channel, count = Channel(stalls), int(seconds / PERIOD)
     came = {way: bytearray() for way in sizes}
@@ -72,7 +72,9 @@ def main():
     runs = late_runs(bad["there"])
     lengths = {share: round(part_of([ms for _, ms in runs], share), 1) for share in LENGTHS}
     gaps = {share: round(part_of([b[0] - a[0] for a, b in itertools.pairwise(runs)], share), 2) for share in GAPS}
-    check("bad: lengths within 60 % of the captures'", all(1 / 1.6 < lengths[s] / LENGTHS[s] < 1.6 for s in LENGTHS), f"{lengths}, {LENGTHS}")
+    check(
+        "bad: lengths within 60 % of the captures'", all(1 / 1.6 < lengths[s] / LENGTHS[s] < 1.6 for s in LENGTHS), f"{lengths}, {LENGTHS}"
+    )
     check("bad: the long ones within 25 %", all(0.75 < lengths[s] / LENGTHS[s] < 1.25 for s in (0.95, 0.99)))
     check("bad: gaps within 60 %, so they come in bunches", all(1 / 1.6 < gaps[s] / GAPS[s] < 1.6 for s in GAPS), f"{gaps}, {GAPS}")
     check("bad: as many a minute, 167", 125 < len(runs) / 20 < 210, f"{len(runs) / 20:.0f}")

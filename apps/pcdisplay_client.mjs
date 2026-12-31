@@ -6,6 +6,9 @@
 //           optional 1 s silence pause; prints one JSON line of rates, delays and counts.
 //           --limit=N: no more than N pictures on their way, as the mod's own sender for Wi-Fi does it; a
 //           picture that cannot go is replaced by the next. --trace=FILE: every picture and pose, for apps/pcdisplay.py.
+//           --lock=MS: takes its pictures so that they are ready MS before the panel wants them, from the bridge's
+//           reports; for a bridge that times them to the refresh. --late=SHARE,MS: so many of 100 pictures are sent MS
+//           after they were taken, as by a slow encoder or a program between the game and the sender.
 //   probe:  Info then close (a connecting PC).
 //   old:    a client of protocol 1 ("EP" header), which the bridge has to refuse.
 //   node pcdisplay_client.mjs --mode=stream --port=N --clip=FILE --fps=45 --seconds=5 ...
@@ -32,6 +35,9 @@ const headtrackAt = Number(opt("headtrack-at", -1));
 const headtrackOffAt = Number(opt("headtrack-off-at", -1));
 const limit = Number(opt("limit", 0));
 const traceFile = opt("trace", "");
+const lock = Number(opt("lock", 0)) * 1000;
+const [lateShare, lateMs] = opt("late", "0,0").split(",").map(Number);
+let early = null; // us that the last picture was ready before its refresh
 const REPORT_LOST_US = 200_000; // without any report for so long one more picture goes: the reports may be what is missing
 const quit = flag("quit");
 const unplug = flag("unplug");
@@ -74,6 +80,38 @@ function parseAnnexB(buf) {
   }
   if (sliced) aus.push({ data: buf.subarray(s), key });
   return aus;
+}
+
+/** What newer bridges say about a picture and the platform's codec does not know yet: fields 8 to 10 of a Frame. */
+function moreOfFrame(record) {
+  let at = 0;
+  const varint = () => {
+    let v = 0,
+      by = 1,
+      byte;
+    do {
+      byte = record[at++];
+      v += (byte & 127) * by;
+      by *= 128;
+    } while (byte & 128);
+    return v;
+  };
+  const found = {};
+  while (at < record.length) {
+    const key = varint();
+    if (key === 58 * 8 + 2) {
+      varint(); // into the Frame, which is all varints
+      continue;
+    }
+    if (key % 8 === 2) {
+      const size = varint();
+      at += size;
+      continue;
+    }
+    if (key % 8 !== 0) break;
+    found[key >> 3] = varint();
+  }
+  return { decodedUs: found[8] ?? 0, repeated: found[9] ?? 0, unseen: found[10] ?? 0 };
 }
 
 const result = { mode, ok: true, logs: [], poses: [], errors: [] };
@@ -122,6 +160,7 @@ function onMessage(m) {
     // they are shown in order: an older one without a report was replaced
     while (inFlight.length && inFlight[0] <= f.ptsUs) inFlight.shift();
     movedAt = now;
+    if (f.decodedUs) early = f.shownUs - f.decodedUs;
     const row = traced.get(f.ptsUs);
     if (row) {
       row[3] = f.shownUs;
@@ -163,7 +202,11 @@ function onMessage(m) {
 sock.on("data", (d) => {
   raw = Buffer.concat([raw, d]);
   try {
-    for (const rec of reader.push(new Uint8Array(d.buffer, d.byteOffset, d.length))) onMessage(wire.decode(rec));
+    for (const rec of reader.push(new Uint8Array(d.buffer, d.byteOffset, d.length))) {
+      const m = wire.decode(rec);
+      if (m.type === "frame") Object.assign(m.frame, moreOfFrame(rec));
+      onMessage(m);
+    }
   } catch (e) {
     result.errors.push(String(e.message || e));
   }
@@ -310,7 +353,9 @@ try {
   const videoStart = hfr();
   let sentFrames = 0;
   let nextSend = videoStart;
-  let waiting = null, // when the picture was taken that could not go yet
+  let waiting = null, // when the picture was taken that has not gone yet
+    dueAt = 0,
+    taken = 0,
     leftOut = 0;
   const room = () => !limit || inFlight.length < limit || hfr() - movedAt > REPORT_LOST_US;
   let htState = 0,
@@ -359,9 +404,18 @@ try {
     if (now >= nextSend) {
       if (waiting !== null) leftOut++;
       waiting = now;
+      // every so many, not by chance: a run can be repeated
+      dueAt =
+        lateShare && Math.floor((++taken * lateShare) / 100) > Math.floor(((taken - 1) * lateShare) / 100) ? now + lateMs * 1000 : now;
       nextSend = Math.max(nextSend + frameMs * 1000, now + 100); // catch up without bursting
+      if (lock && early !== null) {
+        // the shorter way round the refresh, a little at a time: the way there is not always as long
+        const off = ((((early - lock) % 10000) + 15000) % 10000) - 5000;
+        nextSend += Math.max(-300, Math.min(300, off * 0.05));
+        early = null;
+      }
     }
-    if (waiting !== null && room()) {
+    if (waiting !== null && now >= dueAt && room()) {
       const n = sentFrames % aus.length;
       const pts = waiting - videoStart;
       sentAt.set(pts, waiting);
@@ -394,7 +448,10 @@ try {
   }
   result.sentFrames = sentFrames;
   result.leftOut = leftOut;
-  if (traceFile) writeFileSync(traceFile, JSON.stringify({ pictures: trace, poses: result.poses.map((p) => [p.devUs, p.atUs]) }));
+  result.unseen = lastFrame?.unseen ?? 0;
+  result.repeated = lastFrame?.repeated ?? 0;
+  if (traceFile)
+    writeFileSync(traceFile, JSON.stringify({ start: videoStart, pictures: trace, poses: result.poses.map((p) => [p.devUs, p.atUs]) }));
   result.sentBytes = framesBytes;
   result.actualFps = sentFrames / ((videoEnd - videoStart) / 1e6);
   result.actualSeconds = (videoEnd - videoStart) / 1e6;

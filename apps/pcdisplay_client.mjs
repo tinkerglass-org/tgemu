@@ -4,11 +4,13 @@
 // Modes:
 //   stream: Info, Configure H264, paced real H.264 access units, pings, optional head tracking,
 //           optional 1 s silence pause; prints one JSON line of rates, delays and counts.
+//           --limit=N: no more than N pictures on their way, as the mod's own sender for Wi-Fi does it; a
+//           picture that cannot go is replaced by the next. --trace=FILE: every picture and pose, for apps/pcdisplay.py.
 //   probe:  Info then close (a connecting PC).
 //   old:    a client of protocol 1 ("EP" header), which the bridge has to refuse.
 //   node pcdisplay_client.mjs --mode=stream --port=N --clip=FILE --fps=45 --seconds=5 ...
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 
 const wire = await import(`${process.env.TGEMU_PLATFORM}/mods/pcdisplay/web/wire.ts`);
@@ -28,6 +30,9 @@ const pauseAt = Number(opt("pause-at", -1));
 const pauseSeconds = Number(opt("pause-seconds", 1));
 const headtrackAt = Number(opt("headtrack-at", -1));
 const headtrackOffAt = Number(opt("headtrack-off-at", -1));
+const limit = Number(opt("limit", 0));
+const traceFile = opt("trace", "");
+const REPORT_LOST_US = 200_000; // without any report for so long one more picture goes: the reports may be what is missing
 const quit = flag("quit");
 const unplug = flag("unplug");
 
@@ -48,20 +53,26 @@ function parseAnnexB(buf) {
     let e = i + sc;
     while (e + 3 < buf.length && !(buf[e] === 0 && buf[e + 1] === 0 && (buf[e + 2] === 1 || (buf[e + 2] === 0 && buf[e + 3] === 1)))) e++;
     if (e + 3 >= buf.length) e = buf.length;
-    nals.push({ start: i, end: e, type: buf[i + sc] & 31 });
+    nals.push({ start: i, body: i + sc + 1, type: buf[i + sc] & 31 });
     i = e;
   }
+  // A picture can have several slices, and a filler unit (12) behind them: it ends where the next one begins.
   const aus = [];
   let s = 0,
-    key = false;
+    key = false,
+    sliced = false;
   for (const n of nals) {
-    if (n.type === 5) key = true;
-    if (n.type === 1 || n.type === 5) {
-      aus.push({ data: buf.subarray(s, n.end), key });
-      s = n.end;
-      key = false;
+    const slice = n.type === 1 || n.type === 5;
+    const first = slice && buf[n.body] & 0x80; // first_mb_in_slice is 0
+    if (sliced && (first || (n.type >= 6 && n.type <= 9))) {
+      aus.push({ data: buf.subarray(s, n.start), key });
+      s = n.start;
+      key = sliced = false;
     }
+    if (n.type === 5) key = true;
+    if (slice) sliced = true;
   }
+  if (sliced) aus.push({ data: buf.subarray(s), key });
   return aus;
 }
 
@@ -78,6 +89,10 @@ const pingSentAt = new Map();
 const pings = [],
   rtts = [],
   skews = [];
+const trace = []; // [picture of the clip, taken, sent, shown, reported], us on this computer's clock; 0: never
+const traced = new Map();
+const inFlight = [];
+let movedAt = 0;
 let frames = [],
   info = null,
   configAck = null;
@@ -104,6 +119,14 @@ function onMessage(m) {
     const now = hfr();
     const f = m.frame;
     lastFrame = f;
+    // they are shown in order: an older one without a report was replaced
+    while (inFlight.length && inFlight[0] <= f.ptsUs) inFlight.shift();
+    movedAt = now;
+    const row = traced.get(f.ptsUs);
+    if (row) {
+      row[3] = f.shownUs;
+      row[4] = now;
+    }
     const sent = sentAt.get(f.ptsUs);
     if (sent !== undefined)
       frames.push({
@@ -131,6 +154,7 @@ function onMessage(m) {
       active: m.pose.active,
       source: m.pose.source,
       devUs: m.pose.deviceUs,
+      atUs: hfr(),
     });
     pending.get("pose")?.({ value: m.pose.yaw });
   } else if (m.type === "log") result.logs.push(m.line);
@@ -286,6 +310,9 @@ try {
   const videoStart = hfr();
   let sentFrames = 0;
   let nextSend = videoStart;
+  let waiting = null, // when the picture was taken that could not go yet
+    leftOut = 0;
+  const room = () => !limit || inFlight.length < limit || hfr() - movedAt > REPORT_LOST_US;
   let htState = 0,
     posesBeforeOff = 0,
     posesAfterOff = null;
@@ -330,15 +357,27 @@ try {
     }
     const now = hfr();
     if (now >= nextSend) {
-      const au = aus[sentFrames % aus.length];
-      const pts = now - videoStart;
-      sentAt.set(pts, now);
-      send(wire.encode.video(pts, wire.CODEC.H264, au.key, new Uint8Array(au.data)));
-      framesBytes += au.data.length;
-      sentFrames++;
+      if (waiting !== null) leftOut++;
+      waiting = now;
       nextSend = Math.max(nextSend + frameMs * 1000, now + 100); // catch up without bursting
+    }
+    if (waiting !== null && room()) {
+      const n = sentFrames % aus.length;
+      const pts = waiting - videoStart;
+      sentAt.set(pts, waiting);
+      const row = [n, waiting, hfr(), 0, 0];
+      trace.push(row);
+      traced.set(pts, row);
+      inFlight.push(pts);
+      movedAt = row[2];
+      send(wire.encode.video(pts, wire.CODEC.H264, aus[n].key, new Uint8Array(aus[n].data)));
+      framesBytes += aus[n].data.length;
+      sentFrames++;
+      waiting = null;
+    } else if (waiting !== null) {
+      await new Promise(setImmediate);
     } else {
-      const waitMs = (nextSend - now) / 1000;
+      const waitMs = (nextSend - hfr()) / 1000;
       if (waitMs > 1.5) await sleep(waitMs - 1.0);
       while (hfr() < nextSend && !closed) {
         /* spin the last millisecond for exact pacing */
@@ -354,6 +393,8 @@ try {
     result.headtrackPosesAfterOff = posesAfterOff;
   }
   result.sentFrames = sentFrames;
+  result.leftOut = leftOut;
+  if (traceFile) writeFileSync(traceFile, JSON.stringify({ pictures: trace, poses: result.poses.map((p) => [p.devUs, p.atUs]) }));
   result.sentBytes = framesBytes;
   result.actualFps = sentFrames / ((videoEnd - videoStart) / 1e6);
   result.actualSeconds = (videoEnd - videoStart) / 1e6;

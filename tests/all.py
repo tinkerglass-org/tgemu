@@ -30,6 +30,7 @@ NEEDS = {
     "analog_iq": ("camera", "analog"),
     "apps_network": ("apps",),
     "apps_pcdisplay": ("apps",),
+    "apps_pcdisplay_wifi": ("apps",),
     "apps_screencast": ("apps",),
     "betaflight": ("betaflight",),
     "betaflight_late": ("betaflight",),

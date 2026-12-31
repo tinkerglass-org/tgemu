@@ -50,3 +50,19 @@ The way back is worse: about 10 % of the head poses come more than 20 ms late in
 433 Mbit/s, one stream, up to 32 packets in one go, both ways and TCP's answers on the same air. It carries 299 Mbit/s when full; a real pair
 at about -40 dBm got 240 to 310. No other signal was measured, so there is no setting for it. A picture of 29 KB arrives after 1.8 ms at the median; the
 captures had about 3 ms, through a mesh with a second radio hop that is not modelled.
+
+## PC Display through it
+
+`tests/test_apps_pcdisplay_wifi.py` runs PC Display's bridge with a client behind this link. By hand, for a bridge that listens on 7000:
+
+```sh
+python -m apps.wifi_link --to 7000 --stalls bad                          # prints the port for the PC
+python -m apps.wifi_link --to 7000 --stalls none --stall-at 2 --stall-ms 600
+```
+
+`apps/pcdisplay_client.mjs --limit=5` sends as a PC program does that lets at most 5 pictures be on their way; without it, all that were taken
+during a stall are sent after it, and the goggles show old ones first. `--trace=FILE` has every picture and pose, `Trace` in
+`apps/pcdisplay.py` reads it.
+
+`apps/clips.py` makes the streams: a moving or a still screen, filled up to a constant bitrate as hardware encoders do, with several slices a
+picture, with large keyframes. Every picture has its number and three known colours in it.

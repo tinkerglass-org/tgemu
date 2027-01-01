@@ -75,10 +75,15 @@ takes 64 KB of a scan only and misses most of the 200.
 
 | | Goggles | Here |
 |---|---|---|
-| a network in the list, 2.4 GHz | 2.2 to 2.4 KB | 2.4 KB |
-| a scan of all channels | 1.7 s, with the hotspot on 2.1 s | the same; of fewer channels too, which is not measured |
-| scans in a row | find more each time: 17, 23, 25 networks | find the same |
+| a network in the list, 2.4 GHz | 2.2 to 2.5 KB | 2.4 KB |
+| a scan of all channels | 1.7 s, with the hotspot on 2.1 s | the same |
+| of 2.4 GHz only | 0.58 to 0.66 s | 0.62 s |
+| the same with the hotspot on | 0.68 to 0.76 s, finds nothing and reports no error | 0.7 s, the same |
+| a device on the hotspot | gone from the first scan on, for the 15 s that it was watched | gone, until something plugs it in again |
+| scans in a row | find more each time: 17, 23, 25 networks; of 2.4 GHz 5, 10, 14 | find the same |
 | `network up hotspot`, `network down` | 1.0 to 1.2 s, 0.4 s | the same |
+
+Whether a device comes back later by itself, and whether a scan of all channels cuts it off too, is not measured; here that one does.
 
 `hostapd` is a stand-in too. It refuses a few settings that hostapd is known to refuse, a name or a password of a wrong length. That it takes
 channels 1 to 13 in any country and no 5 GHz channel without one is assumed.

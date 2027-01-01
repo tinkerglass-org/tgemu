@@ -25,6 +25,29 @@ def hotspot(nr, *settings):
     return rc, channel and int(channel[1]), time.monotonic() - began, said, left
 
 
+def scans(nr):
+    """What `iw` finds without and with the hotspot, and what becomes of a device on it."""
+    wrong = []
+    (nr.root / "dev/networks").write_text(around(AROUND["neighbour"]))
+    run(["ip", "link", "add", "near", "type", "veth", "peer", "name", "far"])
+    run(["ip", "link", "set", "near", "master", "wlan0"])
+    for up in (False, True):
+        if up and nr.network("up")[0]:
+            wrong.append("no hotspot to scan with")
+        run(["ip", "link", "set", "wlan0", "up"])
+        began = time.monotonic()
+        rc, out, _ = nr.chroot(["/system/bin/iw", "dev", "wlan0", "scan", "freq", "2412", "2422"])
+        took, found = time.monotonic() - began, out.count("BSS 02")
+        there = "near" in run(["ip", "link", "show", "master", "wlan0"]).stdout
+        said = f"a scan, hotspot {'on' if up else 'off'}: {took:.2f} s, {found} networks, a device {'stays' if there else 'is cut off'}"
+        print(said)
+        if rc or found != (0 if up else 1) or there == up or not 0.5 < took < 1.5:
+            wrong.append(f"{said}, rc {rc}")
+    nr.network("down")
+    run(["ip", "link", "del", "near"])
+    return wrong
+
+
 # hostapd.conf, and whether our stand-in starts with it. The network program checks its settings itself and writes none of the bad ones.
 CONFS = {
     "ssid=mine\nhw_mode=g\nchannel=6\nwpa=2\nwpa_passphrase=12345678": True,
@@ -73,6 +96,7 @@ def main():
         rc, channel, _, said, _ = hotspot(nr, "channel=4")
         if rc or channel != 4:
             wrong.append(f"channel 4 asked for: {channel}: {said[-300:]}")
+        wrong += scans(nr)
         wrong += refuses(nr)
         for name in ("hostapd", "dnsmasq"):  # one that does not start; with the second, hostapd runs by then
             program = nr.root / "system/bin" / name

@@ -8,6 +8,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/sockios.h>
 #include <net/if.h>
 #include <signal.h>
 #include <stdio.h>
@@ -256,16 +257,34 @@ static void bss(int n, const char *ifname, int freq, int dbm, const char *second
         "\t\t\t2 streams: MCS 0-11\n");
 }
 
-/* iw dev IF scan [freq N...]. The times are the goggles', for all channels: how long 2.4 GHz alone takes is not measured. */
+/* Who is on the hotspot is a port of the bridge that the card is here, and off it until Client.plug (goggles/air.py). */
+static void cut_off(const char *ifname) {
+    const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    struct if_nameindex *all = if_nameindex();
+    for (struct if_nameindex *i = all; fd >= 0 && i && i->if_index; i++) {
+        struct ifreq r = { .ifr_ifindex = (int)i->if_index };
+        snprintf(r.ifr_name, sizeof r.ifr_name, "%s", ifname);
+        ioctl(fd, SIOCBRDELIF, &r); /* refused for one that is no port of it */
+    }
+    if (all) if_freenameindex(all);
+    if (fd >= 0) close(fd);
+}
+
+/* iw dev IF scan [freq N...]. Times and what it finds are the goggles', see docs/wifi.md. With the hotspot on, one of 2.4 GHz finds
+ * nothing, and a device on it was gone from the first scan on. That one of all channels does that too is assumed. */
 static int run_iw(int argc, char **argv) {
     if (argc < 4 || strcmp(argv[1], "dev") || strcmp(argv[3], "scan")) return 0;
     if (!is_up(argv[2])) return fprintf(stderr, "command failed: Network is down (-100)\n"), 156;
     FILE *f = fopen("/dev/networks", "r");
-    int freq, dbm, takes_ms = runs("hostapd") ? 2100 : 1700, n = 0;
+    const int hotspot = runs("hostapd");
+    int only_24 = argc > 5;
+    for (int i = 5; i < argc; i++) only_24 &= atoi(argv[i]) < 3000;
+    int freq, dbm, takes_ms = only_24 ? (hotspot ? 700 : 620) : hotspot ? 2100 : 1700, n = 0;
     char line[128], second[8], ssid[33];
     if (f && fgets(line, sizeof line, f) && sscanf(line, "takes %d ms", &takes_ms) != 1) rewind(f);
+    if (hotspot) cut_off(argv[2]);
     usleep((useconds_t)takes_ms * 1000);
-    while (f && fgets(line, sizeof line, f)) {
+    while (!(hotspot && only_24) && f && fgets(line, sizeof line, f)) {
         if (sscanf(line, "%d %d %7s %32[^\n]", &freq, &dbm, second, ssid) != 4) continue;
         int asked = argc < 6;
         for (int i = 5; i < argc; i++) asked |= atoi(argv[i]) == freq;

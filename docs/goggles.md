@@ -47,6 +47,13 @@ no mods: it gets those that `sources.toml` names. For such a one `setup` also bu
 `./tgemu goggles check network_moves` updates from that: a hotspot with a password, a phone on it, Screen Cast 0.8.0, and the rollback.
 `./tgemu test` skips the web app and Screen Cast as a plain program there: both tests are written for the pinned one's.
 
+## `tg` by USB
+
+`tg` reaches these goggles by adb, as ever. A case can put them on USB for it (`by_usb` in `goggles/tg.py`), with other devices in adb's list:
+`goggles/usb.mjs` takes the place of the npm package `usb`. It needs `registerHooks`, so Node 22.15 or newer, of 23 at least 23.5;
+`./tgemu setup` brings its own. As measured on the goggles, the device stays when the mods end, and only the link drops. `./tgemu goggles check over_usb`: an update, or a start, that ends the mods while adb lists a phone too. Before
+tinkerglass#405 `tg` ends there with "several ADB devices" and leaves the mods off; with it they come back, as on the goggles.
+
 ## Performance
 
 ```sh

@@ -56,6 +56,12 @@ def command(machine, *words):
     ], env
 
 
+def by_usb(machine, others=0):
+    """From now on `tg` finds these goggles on USB (usb.mjs), as on a desk, and adb lists so many other devices beside them."""
+    over = {"TGEMU_USB": str(machine.path("")), "NODE_OPTIONS": f"--import={ROOT / 'goggles/usb.mjs'}", "TGEMU_OTHERS": str(others)}
+    machine.config["tg"] = {**machine.config.get("tg", {}), **over}
+
+
 def sealed(net, shared=False):
     """How to run a program shut in with the goggles whose network namespace the process `net` has. shared: that of the run, which we are
     in already; SEAL looks whether it is one of its own."""

@@ -207,7 +207,7 @@ static int runs(const char *comm) {
     return found;
 }
 
-/* One network as iw prints it: 1.4 KB, most of it nothing that anybody here reads */
+/* One network as iw prints it: 2.4 KB. On the goggles a scan that found 5 to 7 had 2.2 to 2.4 KB for each. */
 static void bss(int n, const char *ifname, int freq, int dbm, const char *second, const char *ssid) {
     printf("BSS 02:00:00:00:%02x:%02x(on %s)\n\tTSF: %d usec (0d, 00:00:00)\n\tfreq: %d\n\tbeacon interval: 100 TUs\n"
            "\tcapability: ESS Privacy ShortPreamble ShortSlotTime RadioMeasure (0x1431)\n\tsignal: %d.00 dBm\n\tlast seen: 20 ms ago\n"
@@ -230,6 +230,19 @@ static void bss(int n, const char *ifname, int freq, int dbm, const char *second
         (freq - 2407) / 5, *second == 'n' ? "no secondary" : second, *second == 'n' ? "20 MHz" : "any");
     printf("\tWMM:\t * Parameter version 1\n\t\t * u-APSD\n\t\t * BE: CW 15-1023, AIFSN 3\n\t\t * BK: CW 15-1023, AIFSN 7\n"
            "\t\t * VI: CW 7-15, AIFSN 2, TXOP 3008 usec\n\t\t * VO: CW 3-7, AIFSN 2, TXOP 1504 usec\n");
+    printf("\tCountry: US\tEnvironment: Indoor/Outdoor\n\t\tChannels [1 - 11] @ 30 dBm\n\tBSS Load:\n\t\t * station count: 2\n"
+           "\t\t * channel utilisation: 60/255\n\t\t * available admission capacity: 0 [*32us]\n\tRM enabled capabilities:\n"
+           "\t\tCapabilities: 0x72 0x00 0x00 0x00 0x00\n\t\t\tNeighbor Report\n\t\t\tBeacon Passive Measurement\n\t\t\tBeacon Active "
+           "Measurement\n"
+           "\t\t\tBeacon Table Measurement\n\t\tNonoperating Channel Max Measurement Duration: 0\n\t\tMeasurement Pilot Capability: 0\n");
+    printf(
+        "\tExtended capabilities:\n\t\t * Extended Channel Switching\n\t\t * BSS Transition\n\t\t * Operating Mode Notification\n"
+        "\tHE capabilities:\n\t\tHE MAC Capabilities (0x000801185018):\n\t\t\t+HTC HE Supported\n\t\t\tBSR\n\t\t\tOM Control\n\t\t\tBQR\n"
+        "\t\tHE PHY Capabilities: (0x02200e0900af0800000c00):\n\t\t\tHE40/2.4GHz\n\t\t\tLDPC Coding in Payload\n\t\t\tNDP with 4x HE-LTF "
+        "and 3.2us GI\n"
+        "\t\t\tSU Beamformer\n\t\t\tSU Beamformee\n\t\t\tPPE Threshold Present\n\t\tHE RX MCS and NSS set <= 80 MHz\n"
+        "\t\t\t1 streams: MCS 0-11\n\t\t\t2 streams: MCS 0-11\n\t\tHE TX MCS and NSS set <= 80 MHz\n\t\t\t1 streams: MCS 0-11\n"
+        "\t\t\t2 streams: MCS 0-11\n");
 }
 
 /* iw dev IF scan [freq N...]. The driver finds nothing while it is an access point (TinkerGlass's wifi_ap.c). */

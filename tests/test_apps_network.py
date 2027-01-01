@@ -6,14 +6,12 @@ Skips if the apps are not built (`./tgemu setup apps`).
 """
 
 import json
-import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 
-from chain.paths import ROOT
+from apps.network import in_own_root, outside
 
 
 def inner():
@@ -125,25 +123,5 @@ def inner():
     return 0 if not wrong else 1
 
 
-def main():
-
-    if os.environ.get("APPS_NETWORK_INNER") != "1":
-        env = {**os.environ, "APPS_NETWORK_INNER": "1", "PYTHONPATH": str(ROOT)}
-        r = subprocess.run(
-            [
-                "unshare",
-                "-Urmpnf",
-                "--mount-proc",
-                "sh",
-                "-c",
-                f"ip link set lo up; exec {sys.executable} {pathlib.Path(__file__).resolve()}",
-            ],
-            env=env,
-            check=False,
-        )
-        return r.returncode
-    return inner()
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(in_own_root(__file__) if outside() else inner())

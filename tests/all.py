@@ -29,6 +29,7 @@ NEEDS = {
     "analog": ("camera", "analog"),
     "analog_goggles": ("goggles", "analog"),
     "analog_iq": ("camera", "analog"),
+    "apps_hotspot": ("apps",),
     "apps_network": ("apps",),
     "apps_pcdisplay": ("apps",),
     "apps_pcdisplay_shown": ("apps",),

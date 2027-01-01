@@ -10,6 +10,23 @@ import socket
 import subprocess
 import tempfile
 
+# What a scan finds, strongest last: (2.4 GHz channel, dBm, where the second half of a 40 MHz one is, name). All made up.
+AROUND = {
+    "none": [],
+    "neighbour": [(3, -45, "above", "next door")],
+    "crowded": [(1 + n % 2, -84 + n % 10, "none", f"hall {n}") for n in range(100)]
+    + [(3 + n % 5, -70 + n % 30, "none", f"stage {n}") for n in range(100)],
+}
+
+
+def around(networks, takes_ms=None):
+    """The text of the goggles' /dev/networks, for `iw scan`. takes_ms: another time than on the goggles."""
+    lines = ([f"takes {takes_ms} ms"] if takes_ms else []) + [
+        f"{2407 + 5 * ch} {dbm} {second} {name}" for ch, dbm, second, name in networks
+    ]
+    return "".join(f"{line}\n" for line in lines)
+
+
 LEASE = """#!/bin/sh
 case "$1" in
 deconfig) ip addr flush dev $interface ;;

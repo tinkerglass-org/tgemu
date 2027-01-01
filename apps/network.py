@@ -27,6 +27,17 @@ BIN_FOLDERS = (
 SYSTEM_NAMES = ("hostapd", "hostapd_cli", "wpa_supplicant", "wpa_cli", "getprop", "iw")
 
 
+def outside():
+    return os.environ.get("APPS_NETWORK_INNER") != "1"
+
+
+def in_own_root(file):
+    """Runs a test again, as root of namespaces of its own: the chroot needs one of processes for its /proc. Its exit code."""
+    env = {**os.environ, "APPS_NETWORK_INNER": "1", "PYTHONPATH": str(ROOT)}
+    line = f"ip link set lo up; exec {sys.executable} {pathlib.Path(file).resolve()}"
+    return subprocess.run(["unshare", "-Urmpnf", "--mount-proc", "sh", "-c", line], env=env, check=False).returncode
+
+
 def run(cmd, check=True, input=None, timeout=30, env=None):
     return subprocess.run(cmd, input=input, capture_output=True, text=True, timeout=timeout, check=check, env=env)
 

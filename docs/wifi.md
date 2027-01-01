@@ -66,3 +66,19 @@ during a stall are sent after it, and the goggles show old ones first. `--trace=
 
 `apps/clips.py` makes the streams: a moving or a still screen, filled up to a constant bitrate as hardware encoders do, with several slices a
 picture, with large keyframes. Every picture has its number and three known colours in it.
+
+## The hotspot's neighbours
+
+The goggles' `iw scan` finds the networks that `/dev/networks` names. `goggles/air.py` has three made-up places: none, one neighbour 40 MHz
+wide, and 200 networks. TinkerGlass's own Network picks its channel from that: `python -m tests.test_apps_hotspot`. The pinned TinkerGlass
+takes 64 KB of a scan only and misses most of the 200.
+
+| | Goggles | Here |
+|---|---|---|
+| a network in the list, 2.4 GHz | 2.2 to 2.4 KB | 2.4 KB |
+| a scan of all channels | 1.7 s, with the hotspot on 2.1 s | the same; of fewer channels too, which is not measured |
+| scans in a row | find more each time: 17, 23, 25 networks | find the same |
+| `network up hotspot`, `network down` | 1.0 to 1.2 s, 0.4 s | the same |
+
+`hostapd` is a stand-in too. It refuses a few settings that hostapd is known to refuse, a name or a password of a wrong length. That it takes
+channels 1 to 13 in any country and no 5 GHz channel without one is assumed.

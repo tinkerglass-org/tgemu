@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Stands in for the `adb` program (platform-tools) for `tg`. It knows one device, the goggles of the run in $TGEMU_GOGGLES, and
-nothing of USB.
+nothing of USB. $TGEMU_OTHERS: how many phones it lists beside them. Nothing is behind those: a command for one of them fails, and so
+does one that names no device.
 
 It enters their namespaces instead of asking a server: `shell` is their root shell, `push` and `pull` copy, `forward` opens a port of
 127.0.0.1 in the network that tg runs in, which is the goggles' own (goggles/tg.py). Anything it does not know is an error, never handed
@@ -18,6 +19,7 @@ import threading
 
 FOLDER = pathlib.Path(os.environ["TGEMU_GOGGLES"])
 SERIAL = "tgemu"
+OTHERS = [f"other{n}" for n in range(int(os.environ.get("TGEMU_OTHERS", 0)))]
 
 
 def goggles():
@@ -97,16 +99,24 @@ def forward(words):
 
 
 def main():
-    words = sys.argv[1:]
-    while words and words[0] in ("-s", "-t"):
+    words, named = sys.argv[1:], None
+    while words and words[0] in ("-s", "-t"):  # by its name, or by its number in the list
+        named = words[1] if words[0] == "-s" else dict(enumerate([SERIAL, *OTHERS], 1)).get(int(words[1]), "none")
         words = words[2:]
     verb, *rest = words
+    if OTHERS and verb not in ("version", "devices", "start-server", "kill-server"):
+        if not named:
+            sys.exit("adb: more than one device/emulator")
+        if named != SERIAL:
+            sys.exit(f"adb: device '{named}' is not the goggles of this run")
     if verb == "version":
         print("Android Debug Bridge, tgemu's stand-in")
     elif verb == "devices":
         print("List of devices attached")
         if goggles():
-            print(f"{SERIAL}  device product:zv902 transport_id:1")
+            print(f"{SERIAL}  device usb:1-1 product:e3t_zv902 device:e3t_zv902 transport_id:1")
+        for n, name in enumerate(OTHERS, 2):
+            print(f"{name}  device usb:1-{n} product:phone model:Phone device:phone transport_id:{n}")
     elif verb == "get-serialno":
         print(SERIAL if goggles() else "unknown")
     elif verb == "get-state":

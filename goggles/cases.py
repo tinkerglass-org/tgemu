@@ -22,6 +22,7 @@ KNOWN = {  # what a fault says that the platform is known to have
     "crash_each": "no end after",
     "start_stop": "still running after stop",
     "updates": "versions on /vendor at once",
+    "over_usb": "several ADB devices",  # before tinkerglass#405
 }
 HOW = {
     "fx_push": {"image": None},

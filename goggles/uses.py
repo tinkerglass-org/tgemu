@@ -172,7 +172,29 @@ def hotspot(t, when):
         phone.leave()
 
 
-HOW = {"install": {"image": None}, "go_back": {"image": "two"}, "network_moves": {"image": None}}
-ALL = {case.__name__: case for case in (install, tg_use, go_back)}
+def over_usb(t):
+    """`tg` on the goggles' USB link while adb lists another device too. What it does ends the mods, and the link with them: it has to come
+    back to the same goggles, and the mods have to run."""
+    moves = network_in_core(PLATFORM)  # then there is an older TinkerGlass to update from, whose tgd refuses the switch and is restarted
+    t.m.platform = str(BEFORE if moves else PLATFORM)
+    t.m.boot()
+    time.sleep(1)
+    t.push("before" if moves else "a")
+    t.becomes_healthy()
+    t.m.platform = str(PLATFORM)
+    tg.by_usb(t.m, others=1)
+    t.tg("status")
+    t.expect(re.search(r'link 0: hello from "tg ', t.m.log()), "tg did not take the USB link")
+    if moves:
+        code, _ = t.tg("install", f"--bundle={RELEASE}/platform-b.zip", "--yes")
+        t.whole("b", when="after an update over USB")
+    else:
+        code, _ = t.tg("start", "--full")
+    if code == 0:  # else that is the fault, and the mods do not run because of it
+        t.becomes_healthy(40, "after tg ended them")
+
+
+HOW = {"install": {"image": None}, "go_back": {"image": "two"}, "network_moves": {"image": None}, "over_usb": {"image": None}}
+ALL = {case.__name__: case for case in (install, tg_use, go_back, over_usb)}
 if network_in_core(PLATFORM):
     ALL["network_moves"] = network_moves

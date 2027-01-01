@@ -3,7 +3,6 @@
 what it tells of TinkerGlass is brought out of the VM, to the same names below a folder of the run.
 """
 
-import fcntl
 import json
 import pathlib
 import re
@@ -40,10 +39,7 @@ def way_in(env):
 class Outside:
     def __init__(self, machine):
         self.machine, self.top = machine, machine.folder / "seen"
-        lock = self.path(f"{DATA}/run/session.lock")
-        lock.parent.mkdir(parents=True)
-        self.lock = open(lock, "w")
-        fcntl.flock(self.lock, fcntl.LOCK_EX)  # so goggles/seen.py believes the session's file, which is here only while there is one
+        self.top.mkdir(parents=True)
 
     def path(self, inside):
         return pathlib.Path(f"{self.top}{inside}")
@@ -60,7 +56,7 @@ class Outside:
             new = file.with_name(f".{file.name}")
             new.write_text(text.rstrip("\n") + "\n")
             new.replace(file)
-        for file in [file for file in self.top.rglob("*") if file.is_file() and file.name != "session.lock"]:
+        for file in [file for file in self.top.rglob("*") if file.is_file()]:
             if f"/{file.relative_to(self.top)}" not in there:
                 file.unlink()
         return True

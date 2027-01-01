@@ -34,6 +34,7 @@ NEEDS = {
     "apps_pcdisplay": ("apps",),
     "apps_pcdisplay_shown": ("apps",),
     "apps_pcdisplay_wifi": ("apps",),
+    "apps_phones": ("apps",),
     "apps_screencast": ("apps",),
     "betaflight": ("betaflight",),
     "betaflight_late": ("betaflight",),

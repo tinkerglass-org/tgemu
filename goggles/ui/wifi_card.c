@@ -74,6 +74,16 @@ static const char *refused(const char *conf) {
     return NULL;
 }
 
+/* ms from its start until the card is ready, and from SIGTERM to its end: `network up` takes 1.0 to 1.2 s on the goggles and
+ * `down` 0.4 s. That this is hostapd's share is assumed. */
+#define READY_MS 950
+#define END_MS   330
+static void hostapd_ends(int s) {
+    (void)s;
+    usleep(END_MS * 1000);
+    _exit(0);
+}
+
 static int run_hostapd(int argc, char **argv) {
     const char *conf = NULL;
     for (int i = 1; i < argc; i++)
@@ -81,6 +91,7 @@ static int run_hostapd(int argc, char **argv) {
     if (!conf) return 2;
     const char *why = refused(conf);
     if (why) return fprintf(stderr, "%s: %s\n", conf, why), 1;
+    usleep(READY_MS * 1000);
     pid_t p = fork();
     if (p < 0) return 1;
     if (p > 0) return 0; /* the parent returns to the mod; the child is the daemon */
@@ -92,7 +103,7 @@ static int run_hostapd(int argc, char **argv) {
         dup2(nul, 2);
         close(nul);
     }
-    signal(SIGTERM, SIG_DFL);
+    signal(SIGTERM, hostapd_ends);
     for (;;) pause();
 }
 
@@ -245,18 +256,16 @@ static void bss(int n, const char *ifname, int freq, int dbm, const char *second
         "\t\t\t2 streams: MCS 0-11\n");
 }
 
-/* iw dev IF scan [freq N...]. The driver finds nothing while it is an access point (TinkerGlass's wifi_ap.c). */
+/* iw dev IF scan [freq N...]. The times are the goggles', for all channels: how long 2.4 GHz alone takes is not measured. */
 static int run_iw(int argc, char **argv) {
     if (argc < 4 || strcmp(argv[1], "dev") || strcmp(argv[3], "scan")) return 0;
     if (!is_up(argv[2])) return fprintf(stderr, "command failed: Network is down (-100)\n"), 156;
-    FILE *f = runs("hostapd") ? NULL : fopen("/dev/networks", "r");
-    int freq, dbm, takes_ms, n = 0;
+    FILE *f = fopen("/dev/networks", "r");
+    int freq, dbm, takes_ms = runs("hostapd") ? 2100 : 1700, n = 0;
     char line[128], second[8], ssid[33];
+    if (f && fgets(line, sizeof line, f) && sscanf(line, "takes %d ms", &takes_ms) != 1) rewind(f);
+    usleep((useconds_t)takes_ms * 1000);
     while (f && fgets(line, sizeof line, f)) {
-        if (sscanf(line, "takes %d ms", &takes_ms) == 1) {
-            usleep((useconds_t)takes_ms * 1000);
-            continue;
-        }
         if (sscanf(line, "%d %d %7s %32[^\n]", &freq, &dbm, second, ssid) != 4) continue;
         int asked = argc < 6;
         for (int i = 5; i < argc; i++) asked |= atoi(argv[i]) == freq;

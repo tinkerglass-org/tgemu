@@ -19,9 +19,12 @@ AROUND = {
 }
 
 
-def around(networks, takes_ms=0):
-    """The text of the goggles' /dev/networks, for `iw scan`."""
-    return f"takes {takes_ms} ms\n" + "".join(f"{2407 + 5 * ch} {dbm} {second} {name}\n" for ch, dbm, second, name in networks)
+def around(networks, takes_ms=None):
+    """The text of the goggles' /dev/networks, for `iw scan`. takes_ms: another time than on the goggles."""
+    lines = ([f"takes {takes_ms} ms"] if takes_ms else []) + [
+        f"{2407 + 5 * ch} {dbm} {second} {name}" for ch, dbm, second, name in networks
+    ]
+    return "".join(f"{line}\n" for line in lines)
 
 
 LEASE = """#!/bin/sh

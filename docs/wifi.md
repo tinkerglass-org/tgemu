@@ -69,10 +69,16 @@ picture, with large keyframes. Every picture has its number and three known colo
 
 ## The hotspot's neighbours
 
-The goggles' `iw scan` finds the networks that `/dev/networks` names, and nothing while the hotspot is up. `goggles/air.py` has three made-up
-places: none, one neighbour 40 MHz wide, and 200 networks. TinkerGlass's own Network picks its channel from that:
-`python -m tests.test_apps_hotspot`. Each prints 2.4 KB; on the goggles it was 2.2 to 2.4 KB. How long a scan takes there is not measured
-yet: here it takes no time unless the file says so. The pinned TinkerGlass takes 64 KB of a scan only and misses most of the 200.
+The goggles' `iw scan` finds the networks that `/dev/networks` names. `goggles/air.py` has three made-up places: none, one neighbour 40 MHz
+wide, and 200 networks. TinkerGlass's own Network picks its channel from that: `python -m tests.test_apps_hotspot`. The pinned TinkerGlass
+takes 64 KB of a scan only and misses most of the 200.
 
-`hostapd` is a stand-in too. It refuses a few settings that hostapd is known to refuse, a name or a password of a wrong length, and is ready
-at once. That it takes channels 1 to 13 in any country and no 5 GHz channel without one is assumed.
+| | Goggles | Here |
+|---|---|---|
+| a network in the list, 2.4 GHz | 2.2 to 2.4 KB | 2.4 KB |
+| a scan of all channels | 1.7 s, with the hotspot on 2.1 s | the same; of fewer channels too, which is not measured |
+| scans in a row | find more each time: 17, 23, 25 networks | find the same |
+| `network up hotspot`, `network down` | 1.0 to 1.2 s, 0.4 s | the same |
+
+`hostapd` is a stand-in too. It refuses a few settings that hostapd is known to refuse, a name or a password of a wrong length. That it takes
+channels 1 to 13 in any country and no 5 GHz channel without one is assumed.

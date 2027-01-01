@@ -82,3 +82,19 @@ takes 64 KB of a scan only and misses most of the 200.
 
 `hostapd` is a stand-in too. It refuses a few settings that hostapd is known to refuse, a name or a password of a wrong length. That it takes
 channels 1 to 13 in any country and no 5 GHz channel without one is assumed.
+
+## Phones
+
+`goggles/phones.py` is what a phone does once it is on the hotspot: DHCP with its own options, DNS, its probe for the internet, and the
+sign-in page if another page answers. `python -m tests.test_apps_phones`.
+
+| | |
+|---|---|
+| `iphone_back` | iOS 27 that comes back to a hotspot which it knows: recorded. It asks `netcts.cdn-apple.com`, not `captive.apple.com` |
+| `iphone` | its first visit, not recorded. What it asks and the page that it expects are public; its agent is made up, but for the first word |
+| `android` | Android 17, its first visit: recorded, from a build that asks another host for the same page. It opens the page when its user taps |
+
+Android asks by HTTPS too. Where that fails and HTTP answers 204 that is "partial connectivity" to it: not modelled.
+
+Without a gateway or DNS in the lease none of them asks, here: that is what TinkerGlass's documentation says of iOS. The pinned TinkerGlass's
+page does not answer for `netcts.cdn-apple.com`, so `iphone_back` finds none.

@@ -63,7 +63,8 @@ def main():
             print(f"{name}: channel {channel}: {said.strip()[:200]}")
             if name == "crowded" and not CORE and channel == CUT_SHORT:
                 print("known: this Network takes the first 64 KB of a scan only")
-            elif rc or channel != quiet or "(scanned" not in said:
+                quiet = CUT_SHORT
+            if rc or channel != quiet or "(scanned" not in said:
                 wrong.append(f"{name}: channel {channel}, {quiet} is quiet: {said[-300:]}")
         there.write_text(around(AROUND["neighbour"], takes_ms=20000))
         rc, channel, took, said, _ = hotspot(nr, "channel=0")
@@ -73,11 +74,20 @@ def main():
         if rc or channel != 4:
             wrong.append(f"channel 4 asked for: {channel}: {said[-300:]}")
         wrong += refuses(nr)
-        (nr.root / "system/bin/hostapd").rename(nr.root / "system/bin/hostapd.ok")
-        (nr.root / "system/bin/hostapd").symlink_to("/usr/bin/false")
-        rc, _, _, said, left = hotspot(nr, "channel=4")
-        if not rc or left or nr.chroot_procs() or nr.state():
-            wrong.append(f"hostapd does not start: rc {rc}, left {nr.chroot_procs()} {nr.state()}: {said[-300:]}")
+        for name in ("hostapd", "dnsmasq"):  # one that does not start; with the second, hostapd runs by then
+            program = nr.root / "system/bin" / name
+            program.rename(f"{program}.ok")
+            program.write_text("#!/bin/sh\necho no card >&2\nexit 1\n")
+            program.chmod(0o755)
+            rc, _, said = nr.network("up")
+            left = nr.chroot_procs(), nr.state(), nr.run_file("hostapd.pid").exists()  # before a `down` can tidy up
+            print(f"without {name}: {rc}, left {left}: {said.strip()[-120:]}")
+            if not rc or any(left):
+                wrong.append(f"{name} does not start: rc {rc}, left {left}: {said[-300:]}")
+            if nr.network("down")[0]:
+                wrong.append(f"down after a start without {name}")
+            program.unlink()
+            pathlib.Path(f"{program}.ok").rename(program)
     finally:
         nr.close()
         cleanup_links()

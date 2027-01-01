@@ -6,15 +6,22 @@ says what has to hold. `HOW` has what a case needs of its goggles; KNOWN what we
 import contextlib
 import json
 import os
+import re
 import threading
 import time
 
 from goggles import tg
+from goggles.build import PLATFORM
 from goggles.cuts import end
 from goggles.seen import DATA, VENDOR
+from setup.mods import network_in_core
 
 DAY = 86400
-APPS = ("network", "screencast")  # mods that a tap in the menu starts
+# What a tap in the menu starts: its folder in run/
+APPS = {
+    "core.network" if network_in_core(PLATFORM) else "network": "network",
+    "screencast": "screencast",
+}
 KNOWN = {  # what a fault says that the platform is known to have
     "crash_fail": "crashtest is not named",
     "hang_later": "after the UI's thread stopped",
@@ -360,19 +367,22 @@ def data_full(t):
 def uptime(t):
     """The counters of milliseconds since power-on pass a limit while everything runs."""
     running(t)
-    for app in APPS:
+    for app, folder in APPS.items():
         t.tg("dev", "open", app)
+        # at once: Screen Cast ends after 30 s without a PC, and `tg start` below starts the UI anew and ends them all
+        t.expect(t.wait(lambda folder=folder: t.m.read(f"{DATA}/run/{folder}/status"), 15), f"{app} has no status")
     t.becomes_healthy()
     time.sleep(15)
     t.ui_comes(when="past the limit")
+    status = t.m.read(f"{DATA}/run/network/status")  # Screen Cast has ended by now; the file alone outlives its program
+    pid = re.search(r"^pid=(\d+)$", status, re.M)
+    t.expect(pid and "network" in t.m.processes().get(int(pid[1]), ""), f"network does not run past the limit: {status[:60]!r}")
     t.tg("ui", "state")
     t.tg("config", "sounds", "volume=60")
     t.tg("start")
     t.becomes_healthy(when="at a second start")
     log = [line for line in t.m.log().splitlines() if " E " in line]
     t.expect(not log, f"errors in the log: {log[:3]}")
-    status = {app: t.m.read(f"{DATA}/run/{app}/status")[:60] for app in APPS}
-    t.expect(all(status.values()), f"no status: {status}")
 
 
 def clock(t):

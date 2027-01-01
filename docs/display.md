@@ -29,8 +29,17 @@ Settings: one line in the file `settings` of the display's folder, read when a p
 `dev/display/settings` in the run's folder.
 
 ```text
-hz=100.079187 latch_us=880 late=2,700 decode_us=3000
+hz=100.079187 latch_us=880 late=2,700 decode_us=3000 start=5700,2400
 ```
+
+`start`: ms until the stand-in for DJI's UI has a picture, with the mods and without. Without them it is short, then as long again until the one
+that stays. `./tgemu goggles check dark` looks at the screen while TinkerGlass is started, changed and stopped.
+
+| Dark for | Goggles | Here |
+|---|---|---|
+| another version, in place | 6.1 s | 6.0 to 6.5 s |
+| `tg stop` | 2.4 s, a short picture, 2.4 s | 2.2 to 2.5 s, a short picture, 2.4 s |
+| `tg start` | 6.8 s | 6.0 to 6.4 s |
 
 `late`: so many percent of the wake-ups by the refresh come so many us late, as on goggles whose four cores are busy.
 

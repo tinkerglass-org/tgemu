@@ -2,12 +2,58 @@
 """Are these goggles all right? From the platform's own files, its log and the screen, never from what the programs claim of themselves."""
 
 import hashlib
+import pathlib
 import re
 import struct
+import threading
 import time
 
 from goggles import tg
 from goggles.seen import DATA, VENDOR
+
+PLANE, UI_PLANES = 144, (5, 6)
+
+
+def ui_shown(machine):
+    """Is there a picture of a UI on the screen? From the panel's planes (goggles/ui/rig.h), as it was measured on the goggles."""
+    folder = machine.dev / "display"
+    try:
+        planes = (folder / "panel").read_bytes()[: 8 * PLANE]
+    except OSError:
+        return False
+    for n in UI_PLANES:
+        one = planes[n * PLANE : (n + 1) * PLANE]
+        name = one[72:].split(b"\0")[0].decode()
+        if one[4:8] != bytes(4) and name and (folder / pathlib.PurePath(name).name).exists():
+            return True
+    return False
+
+
+class Dark:
+    """When was no picture of a UI on the screen?"""
+
+    def __init__(self, machine):
+        self.m, self.gaps, self.since, self.lit, self.on = machine, [], None, None, True
+        self.thread = threading.Thread(target=self.look, daemon=True)
+        self.thread.start()
+
+    def look(self):
+        while self.on:
+            now, there = time.monotonic(), ui_shown(self.m)
+            if there and self.since:
+                self.gaps.append(round(now - self.since, 1))
+            self.since = None if there else self.since or now
+            self.lit = (self.lit or now) if there else None
+            time.sleep(0.02)
+
+    def ends(self, seconds=20, stays=2):
+        """Waits for a gap and then a picture that stays. Gives the gaps in seconds, the last one also if it has not ended."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not (self.gaps and self.lit and time.monotonic() - self.lit > stays):
+            time.sleep(0.05)
+        self.on = False
+        self.thread.join()
+        return [*self.gaps, *([round(time.monotonic() - self.since, 1)] if self.since else [])]
 
 
 class Trial:
@@ -44,10 +90,13 @@ class Trial:
         return came
 
     def ui_comes(self, seconds=12, when=""):
-        end = time.monotonic() + seconds
+        end, since = time.monotonic() + seconds, None
         while time.monotonic() < end:
-            if self.answers(1):
+            # a picture that stays, not DJI's short one. No button before it: BACK at power-on makes TinkerGlass leave the mods off
+            since = (since or time.monotonic()) if ui_shown(self.m) else None
+            if since and time.monotonic() - since > 0.6 and self.answers(1):
                 return True
+            time.sleep(0.05)
         self.faults.append(f"no UI {seconds} s {when}".rstrip())
         return False
 

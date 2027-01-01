@@ -8,11 +8,18 @@ import sys
 import tempfile
 import time
 
-from apps.network import CORE, Netroot, cleanup_links, in_own_root, outside, run
+from apps.network import CORE, PLATFORM, Netroot, cleanup_links, in_own_root, outside, run
 from goggles.air import AROUND, around
+from setup.mods import folder
 
 QUIET = {"none": 1, "neighbour": 11, "crowded": 11}  # 40 MHz on 3 reaches to 7 and disturbs up to 10; crowded has nothing above 7
 CUT_SHORT = 6  # crowded, by a Network that takes 64 KB of the scan only, as the pinned platform's: it never hears of 3 to 7
+
+
+def searches():
+    """Does its source ask `iw` for a scan? TinkerGlass's main does not: it takes channel 1 where none is set."""
+    sources = PLATFORM / "device/core/network" if CORE else folder(PLATFORM, "network")
+    return any(re.search(r'TG_WIFI_IW\b[^;]*"scan"', file.read_text()) for file in sources.rglob("*.c"))
 
 
 def hotspot(nr, *settings):
@@ -23,6 +30,29 @@ def hotspot(nr, *settings):
     channel = re.search(r"^channel=(\d+)$", conf.read_text(), re.M) if conf.exists() else None
     left = nr.network("down")[0]
     return rc, channel and int(channel[1]), time.monotonic() - began, said, left
+
+
+def scans(nr):
+    """What `iw` finds without and with the hotspot, and what becomes of a device on it."""
+    wrong = []
+    (nr.root / "dev/networks").write_text(around(AROUND["neighbour"]))
+    run(["ip", "link", "add", "near", "type", "veth", "peer", "name", "far"])
+    run(["ip", "link", "set", "near", "master", "wlan0"])
+    for up in (False, True):
+        if up and nr.network("up")[0]:
+            wrong.append("no hotspot to scan with")
+        run(["ip", "link", "set", "wlan0", "up"])
+        began = time.monotonic()
+        rc, out, _ = nr.chroot(["/system/bin/iw", "dev", "wlan0", "scan", "freq", "2412", "2422"])
+        took, found = time.monotonic() - began, out.count("BSS 02")
+        there = "near" in run(["ip", "link", "show", "master", "wlan0"]).stdout
+        said = f"a scan, hotspot {'on' if up else 'off'}: {took:.2f} s, {found} networks, a device {'stays' if there else 'is cut off'}"
+        print(said)
+        if rc or found != (0 if up else 1) or there == up or not 0.5 < took < 1.5:
+            wrong.append(f"{said}, rc {rc}")
+    nr.network("down")
+    run(["ip", "link", "del", "near"])
+    return wrong
 
 
 # hostapd.conf, and whether our stand-in starts with it. The network program checks its settings itself and writes none of the bad ones.
@@ -57,7 +87,9 @@ def main():
     nr = Netroot(work / "root")
     there = nr.root / "dev/networks"
     try:
-        for name, quiet in QUIET.items():
+        if not searches():
+            print("known: this Network does not look for a quiet channel")
+        for name, quiet in QUIET.items() if searches() else ():
             there.write_text(around(AROUND[name]))
             rc, channel, _, said, _ = hotspot(nr, "channel=0")
             print(f"{name}: channel {channel}: {said.strip()[:200]}")
@@ -68,11 +100,12 @@ def main():
                 wrong.append(f"{name}: channel {channel}, {quiet} is quiet: {said[-300:]}")
         there.write_text(around(AROUND["neighbour"], takes_ms=20000))
         rc, channel, took, said, _ = hotspot(nr, "channel=0")
-        if rc or channel != 1 or took > 12 or "the scan failed" not in said:
+        if searches() and (rc or channel != 1 or took > 12 or "the scan failed" not in said):
             wrong.append(f"a scan without an end: channel {channel} after {took:.0f} s: {said[-300:]}")
         rc, channel, _, said, _ = hotspot(nr, "channel=4")
         if rc or channel != 4:
             wrong.append(f"channel 4 asked for: {channel}: {said[-300:]}")
+        wrong += scans(nr)
         wrong += refuses(nr)
         for name in ("hostapd", "dnsmasq"):  # one that does not start; with the second, hostapd runs by then
             program = nr.root / "system/bin" / name

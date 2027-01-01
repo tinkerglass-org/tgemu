@@ -4,7 +4,6 @@
 All of it comes from FOLDER/goggles.json, which whoever starts the goggles writes (docs/goggles.md).
 """
 
-import fcntl
 import json
 import os
 import pathlib
@@ -67,15 +66,24 @@ class Seen:
         return self.read(f"{DATA}/log/tinkerglass.log.1") + self.read(f"{DATA}/log/tinkerglass.log")
 
     def session(self):
-        """What tgd says of the session it runs: {} without one. Its file outlives a power cut; the lock beside it does not."""
+        """What tgd says of the session it runs: {} without one, only its pid while it gets ready. Its file outlives a power cut and the
+        next start for a moment; the lock beside it does not. To try the lock would hold it, and a tgd that starts just then gives up."""
         try:
-            with open(self.path(f"{DATA}/run/session.lock")) as lock:
-                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            return {}
-        except BlockingIOError:
-            return dict(re.findall(r"(\w+)=(\S+)", self.read(f"{DATA}/run/session")))
+            lock = os.stat(self.path(f"{DATA}/run/session.lock"))
+            where = f"{os.major(lock.st_dev):02x}:{os.minor(lock.st_dev):02x}:{lock.st_ino}"
+            held = re.search(rf"FLOCK +ADVISORY +WRITE (\d+) {where} ", pathlib.Path("/proc/locks").read_text())
+            if not held:
+                return {}
+            pid = re.search(r"^NSpid:.*\t(\d+)$", pathlib.Path(f"/proc/{held[1]}/status").read_text(), re.M)
+        except FileNotFoundError:
+            return self.says() if self.ui == "vm" else {}  # the files of a VM (vm/mods.py) have no lock, and no session's without a session
         except OSError:
             return {}
+        said = self.says()
+        return said if pid and said.get("tgd") == pid[1] else {"tgd": pid[1] if pid else held[1]}
+
+    def says(self):
+        return dict(re.findall(r"(\w+)=(\S+)", self.read(f"{DATA}/run/session")))
 
     def healthy(self):
         return self.session().get("healthy") == "1"

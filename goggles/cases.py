@@ -143,14 +143,15 @@ def hang_later(t):
 
 
 def slow(t):
-    """A mod whose start takes 12 to 38 s, around the 35 s of the health check: notes whether it is accepted."""
-    seconds = t.dice.choice((12, 22, 27, 29, 32, 34, 38))
+    """A mod whose start takes 12 to 38 s: notes whether it is accepted. The health check ends after 35 s. Here the UI takes 6 s to
+    its first picture once the mods have started, so 29 s are left for them. That the two add up on the goggles too is not measured."""
+    seconds = t.dice.choice((12, 22, 28, 30, 34, 38))
     set_and_start(t, "rigtest", f"slow_s={seconds}")
     t.wait(t.m.session, 30)
     t.wait(lambda: t.m.healthy() or "not healthy" in t.m.log(), 75)
     healthy = t.m.healthy()
     t.note(f"SLOW {seconds} s: {'healthy' if healthy else 'refused'}")
-    t.expect(healthy == (seconds < 35), f"a start of {seconds} s was {'accepted' if healthy else 'refused: ' + t.why()}")
+    t.expect(healthy == (seconds < 29), f"a start of {seconds} s was {'accepted' if healthy else 'refused: ' + t.why()}")
     if not healthy:
         t.stock(20, "after a start that was too slow")
 

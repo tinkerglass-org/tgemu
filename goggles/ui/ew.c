@@ -6,6 +6,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "rig.h"
 #include "standin.h"
 
 _Static_assert(offsetof(bitmap, raw) == 40 && offsetof(bitmap, delay) == 48 && offsetof(bitmap, w) == 56 && offsetof(bitmap, whole) == 65 &&
@@ -570,15 +571,18 @@ static void display_open(void) {
         buffer[i].px = va;
         d[0x38 / 4] = W, d[0x3c / 4] = H, d[0x40 / 4] = W * 4;
     }
+    duss_hal_display_register_frame_cycle_callback(display, plane, came_back, NULL);
+}
+
+static void plane_on(int on) {
     struct __attribute__((packed)) {
         uint8_t enable, global, pre, pad;
         uint32_t alpha;
         uint8_t alg, order, pad1[2];
         uint32_t pos;
         int32_t x, y;
-    } b = { .enable = 1, .alpha = 255, .order = 2 };
-    duss_hal_display_register_frame_cycle_callback(display, plane, came_back, NULL);
-    duss_hal_display_plane_blending_set(display, plane, &b);
+    } b = { .enable = (uint8_t)on, .alpha = 255, .order = 2 };
+    duss_hal_display_plane_blending_set(display, 5, &b);
 }
 
 EXPORT int EwProcessSignals(void) { return 0; }
@@ -603,9 +607,34 @@ static int paint(void) {
     return 1;
 }
 
-EXPORT void EwGuiRun(void (*turn)(void)) {
+/* DJI's UI takes its time until there is a picture, measured on the goggles: with the mods 5.1 to 6.8 s. DJI's
+ * alone has one after 2.4 s, for a moment, and the one that stays 2.4 s later. The display's file "settings" can have another "start=5700,2400"
+ * (ms). TinkerGlass tells its loader in TG_EXPECT how many modules there are. */
+#define SPLASH_MS 300
+static void starts(void) {
+    int ms[2] = { 5700, 2400 };
+    char path[200], line[200] = "";
+    const char *folder = getenv("TGEMU_DISPLAY"), *at;
+    snprintf(path, sizeof path, "%s/settings", folder && *folder ? folder : RIG_DISPLAY);
+    FILE *f = fopen(path, "re");
+    if (f && fgets(line, sizeof line, f) && (at = strstr(line, "start="))) sscanf(at + 6, "%d,%d", &ms[0], &ms[1]);
+    if (f) fclose(f);
+    const int mods = getenv("TG_EXPECT") != NULL;
+    usleep((useconds_t)ms[!mods] * 1000);
     display_open();
+    plane_on(1);
     invalid((XRect){ 0, 0, W, H });
+    if (mods || !ms[1]) return;
+    paint();
+    usleep(SPLASH_MS * 1000);
+    plane_on(0);
+    usleep((useconds_t)ms[1] * 1000);
+    plane_on(1);
+    invalid((XRect){ 0, 0, W, H });
+}
+
+EXPORT void EwGuiRun(void (*turn)(void)) {
+    starts();
     for (;;) {
         turn();
         EwProcessSignals();

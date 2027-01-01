@@ -8,6 +8,7 @@ import time
 from goggles import tg
 from goggles.air import Client
 from goggles.build import BEFORE, PLATFORM, RIG
+from goggles.judge import Dark
 from goggles.seen import DATA, VENDOR
 from setup.mods import network_in_core
 
@@ -194,7 +195,33 @@ def over_usb(t):
         t.becomes_healthy(40, "after tg ended them")
 
 
-HOW = {"install": {"image": None}, "go_back": {"image": "two"}, "network_moves": {"image": None}, "over_usb": {"image": None}}
-ALL = {case.__name__: case for case in (install, tg_use, go_back, over_usb)}
+def dark(t):
+    """How long the screen has no UI while TinkerGlass takes it over, hands it back or changes it. DJI's start-up is the stand-in's, as
+    measured; that nothing comes between two versions, and that nothing is added, is TinkerGlass's."""
+    look = Dark(t.m)
+    t.m.boot()
+    look.ends()  # DJI's own start-up
+    t.push("a")
+    t.becomes_healthy()
+    for what, do, usual in (
+        ("a change to another version", lambda: t.push("b"), [6.1]),
+        ("tg stop", lambda: t.tg("stop"), [2.4, 2.4]),
+        ("tg start", lambda: t.tg("start", "--full"), [6.8]),
+    ):
+        look = Dark(t.m)
+        do()
+        gaps = look.ends()
+        t.note(f"{what}: dark for {gaps} s, on the goggles {usual}")
+        t.expect(len(gaps) == len(usual) and all(abs(a - b) < 1.5 for a, b in zip(gaps, usual, strict=True)), t.notes[-1])
+
+
+HOW = {
+    "install": {"image": None},
+    "go_back": {"image": "two"},
+    "network_moves": {"image": None},
+    "over_usb": {"image": None},
+    "dark": {"image": None},
+}
+ALL = {case.__name__: case for case in (install, tg_use, go_back, over_usb, dark)}
 if network_in_core(PLATFORM):
     ALL["network_moves"] = network_moves

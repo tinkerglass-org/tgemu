@@ -58,7 +58,7 @@ def command(machine, *words):
 
 def by_usb(machine, others=0):
     """From now on `tg` finds these goggles on USB (usb.mjs), as on a desk, and adb lists so many other devices beside them."""
-    over = {"TGEMU_USB": str(machine.path("")), "NODE_OPTIONS": f"--import={ROOT / 'goggles/usb.mjs'}", "TGEMU_OTHERS": str(others)}
+    over = {"TGEMU_USB": str(machine.path("")), "NODE_OPTIONS": f'--import="{ROOT}/goggles/usb.mjs"', "TGEMU_OTHERS": str(others)}
     machine.config["tg"] = {**machine.config.get("tg", {}), **over}
 
 

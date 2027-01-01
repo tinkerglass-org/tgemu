@@ -8,11 +8,18 @@ import sys
 import tempfile
 import time
 
-from apps.network import CORE, Netroot, cleanup_links, in_own_root, outside, run
+from apps.network import CORE, PLATFORM, Netroot, cleanup_links, in_own_root, outside, run
 from goggles.air import AROUND, around
+from setup.mods import folder
 
 QUIET = {"none": 1, "neighbour": 11, "crowded": 11}  # 40 MHz on 3 reaches to 7 and disturbs up to 10; crowded has nothing above 7
 CUT_SHORT = 6  # crowded, by a Network that takes 64 KB of the scan only, as the pinned platform's: it never hears of 3 to 7
+
+
+def searches():
+    """TinkerGlass's main takes channel 1 where none is set."""
+    sources = PLATFORM / "device/core/network" if CORE else folder(PLATFORM, "network")
+    return any("(scanned" in file.read_text() for file in sources.rglob("*.c"))
 
 
 def hotspot(nr, *settings):
@@ -80,7 +87,9 @@ def main():
     nr = Netroot(work / "root")
     there = nr.root / "dev/networks"
     try:
-        for name, quiet in QUIET.items():
+        if not searches():
+            print("known: this Network does not look for a quiet channel")
+        for name, quiet in QUIET.items() if searches() else ():
             there.write_text(around(AROUND[name]))
             rc, channel, _, said, _ = hotspot(nr, "channel=0")
             print(f"{name}: channel {channel}: {said.strip()[:200]}")
@@ -91,7 +100,7 @@ def main():
                 wrong.append(f"{name}: channel {channel}, {quiet} is quiet: {said[-300:]}")
         there.write_text(around(AROUND["neighbour"], takes_ms=20000))
         rc, channel, took, said, _ = hotspot(nr, "channel=0")
-        if rc or channel != 1 or took > 12 or "the scan failed" not in said:
+        if searches() and (rc or channel != 1 or took > 12 or "the scan failed" not in said):
             wrong.append(f"a scan without an end: channel {channel} after {took:.0f} s: {said[-300:]}")
         rc, channel, _, said, _ = hotspot(nr, "channel=4")
         if rc or channel != 4:

@@ -17,9 +17,9 @@ CUT_SHORT = 6  # crowded, by a Network that takes 64 KB of the scan only, as the
 
 
 def searches():
-    """TinkerGlass's main takes channel 1 where none is set."""
+    """Does its source ask `iw` for a scan? TinkerGlass's main does not: it takes channel 1 where none is set."""
     sources = PLATFORM / "device/core/network" if CORE else folder(PLATFORM, "network")
-    return any("(scanned" in file.read_text() for file in sources.rglob("*.c"))
+    return any(re.search(r'TG_WIFI_IW\b[^;]*"scan"', file.read_text()) for file in sources.rglob("*.c"))
 
 
 def hotspot(nr, *settings):
